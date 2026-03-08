@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 6: Data Modeling and Storage Decisions | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav"><div class="container"><a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a><ul class="site-nav__links"><li><a href="../../index.html#modules">All Modules</a></li></ul></div></nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container content-narrow">
+      <span class="module-hero__number">Module 06</span>
+      <h1 class="module-hero__title">Data Modeling and Storage Decisions</h1>
+      <p class="module-hero__question">"How do I choose schemas and data flows that scale?"</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min</span>
+        <span class="module-hero__meta-item">Prereq: Module 5</span>
+        <span class="module-hero__meta-item">Level: Intermediate-Advanced</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What you will be able to do</h4>
+        <ul>
+          <li>Select the right storage engine for a given workload by reasoning about access patterns, not brand loyalty</li>
+          <li>Make normalization vs. denormalization decisions with explicit trade-off analysis</li>
+          <li>Design schema evolution strategies that avoid downtime migrations</li>
+          <li>Apply CQRS to decouple read and write models when a single schema cannot serve both</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Concept</h2>
+      <p>Data modeling is not about picking a database. It is about understanding your access patterns, consistency requirements, and evolution needs -- then choosing the storage technology and schema design that best serve those constraints.</p>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Storage Engine Selection: Match Workload to Engine</h3>
+        <div class="concept-card__body">
+          <p>Every storage engine optimizes for a specific access pattern. Relational databases excel at ad-hoc queries across normalized data with strong consistency. Document stores shine when your data is hierarchical and you read/write entire aggregates. Graph databases outperform everything else when traversing relationships is the core operation. Time-series databases are purpose-built for append-heavy, time-ordered writes with range-scan reads.</p>
+          <p>The decision is not "SQL vs. NoSQL." It is: <strong>What are my primary access patterns, and which engine makes those patterns cheap?</strong></p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Normalization vs. Denormalization</h3>
+        <div class="concept-card__body">
+          <p>Normalization eliminates data redundancy. Every fact lives in one place. Updates are atomic and consistent. But reads that span multiple tables require joins, and joins get expensive at scale.</p>
+          <p>Denormalization duplicates data to make reads faster. You pre-compute the answer so your query hits a single table or document. But now updates must propagate to every copy, and inconsistency becomes a real risk.</p>
+          <p><strong>Neither is universally correct.</strong> The right choice depends on your read-to-write ratio, consistency requirements, and how often the duplicated data changes.</p>
+        </div>
+      </div>
+
+      <div class="spectrum-bar">
+        <div class="spectrum-bar__labels">
+          <span>Fully Normalized (3NF)</span>
+          <span>Strategic Denormalization</span>
+          <span>Fully Denormalized</span>
+        </div>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 35%"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span>Write-optimized, join-heavy</span>
+          <span></span>
+          <span>Read-optimized, update-complex</span>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Schema Evolution and Migration</h3>
+        <div class="concept-card__body">
+          <p>Your schema will change. The question is whether those changes require downtime. Additive changes (new columns with defaults, new optional fields) are safe. Destructive changes (renaming columns, changing types, removing fields) require a migration strategy.</p>
+          <p>The expand-and-contract pattern works across relational and document stores: deploy code that writes to both old and new shapes, backfill existing data, switch reads to the new shape, then remove the old shape. Each step is independently deployable and reversible.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">CQRS: Separate Read and Write Models</h3>
+        <div class="concept-card__body">
+          <p>Command Query Responsibility Segregation recognizes that reads and writes often have fundamentally different shapes. Your write model enforces business rules and maintains consistency. Your read model is optimized for query performance, possibly denormalized, possibly in a different store entirely.</p>
+          <p>CQRS is not event sourcing (though they pair well). It is simply the insight that a single schema rarely serves both write validation and read performance optimally. When you find yourself adding materialized views, read replicas, or cache layers, you are already doing CQRS informally.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">The real question is never "which database?"</p>
+        <p>It is: What are my access patterns? What are my consistency requirements? How will my schema evolve? How much operational complexity can my team absorb? The database follows from those answers.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+      <p>Every data modeling decision trades one property for another. Here is where the real engineering judgment lives.</p>
+
+      <h3>Storage Engine Comparison</h3>
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Engine Type</th>
+            <th>Optimized For</th>
+            <th>Struggles With</th>
+            <th>Pick When</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Relational (PostgreSQL, MySQL)</strong></td>
+            <td>Ad-hoc queries, joins, transactions, strong consistency</td>
+            <td>Horizontal scaling, deeply nested/hierarchical data, schema-less iteration</td>
+            <td>You need ACID guarantees, complex queries across entities, or regulatory compliance</td>
+          </tr>
+          <tr>
+            <td><strong>Document (MongoDB, DynamoDB)</strong></td>
+            <td>Aggregate reads/writes, flexible schemas, horizontal scaling</td>
+            <td>Cross-document joins, multi-document transactions, ad-hoc queries on arbitrary fields</td>
+            <td>Your data is naturally hierarchical, you read/write entire aggregates, or you need flexible iteration</td>
+          </tr>
+          <tr>
+            <td><strong>Graph (Neo4j, Neptune)</strong></td>
+            <td>Relationship traversal, pattern matching, connected data</td>
+            <td>Bulk analytics, simple key-value lookups, write-heavy workloads</td>
+            <td>Relationships are first-class (social networks, fraud detection, knowledge graphs)</td>
+          </tr>
+          <tr>
+            <td><strong>Time-Series (TimescaleDB, InfluxDB)</strong></td>
+            <td>Append-heavy writes, time-range queries, downsampling</td>
+            <td>Random updates, complex joins, non-temporal queries</td>
+            <td>Your data is time-stamped, append-only, and queried by time ranges (metrics, IoT, logs)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Normalization Trade-offs</h3>
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Decision</th>
+            <th>You Get</th>
+            <th>You Pay</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Normalize</strong></td>
+            <td>Single source of truth, simple updates, smaller storage, data integrity via constraints</td>
+            <td>Join cost at read time, more complex queries, potential latency at scale</td>
+          </tr>
+          <tr>
+            <td><strong>Denormalize</strong></td>
+            <td>Fast reads (no joins), simpler query logic, better cache locality</td>
+            <td>Update complexity (fan-out writes), eventual consistency risk, storage overhead</td>
+          </tr>
+          <tr>
+            <td><strong>CQRS split</strong></td>
+            <td>Optimized read and write paths independently, scalability per concern</td>
+            <td>Infrastructure complexity, eventual consistency between models, debugging difficulty</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Migration Strategy Trade-offs</h3>
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Strategy</th>
+            <th>You Get</th>
+            <th>You Pay</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Big-bang migration</strong></td>
+            <td>Clean cutover, no dual-write complexity</td>
+            <td>Downtime window, rollback risk, all-or-nothing deployment</td>
+          </tr>
+          <tr>
+            <td><strong>Expand-and-contract</strong></td>
+            <td>Zero downtime, reversible at each step, gradual rollout</td>
+            <td>Temporary code complexity, dual-write period, longer total migration time</td>
+          </tr>
+          <tr>
+            <td><strong>Shadow writes</strong></td>
+            <td>Validation before cutover, production traffic testing</td>
+            <td>Double write load, comparison infrastructure, storage cost</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">The premature denormalization trap</p>
+        <p>Teams often denormalize before they have evidence of a read performance problem. Start normalized. Measure. Denormalize specific hot paths with data to back the decision. Denormalization is a performance optimization -- treat it like one. Profile first, then optimize.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>ConnectHub: Choosing a Data Store for a Social Platform</h3>
+          <p>ConnectHub is building a social platform for professional communities. Users create profiles, write posts, comment, follow each other, and join groups. The team is debating between PostgreSQL and MongoDB. The CTO wants a decision by Friday.</p>
+          <p>Key numbers: 500K users expected in year one. Average user follows 150 people. Feed generation is the hottest path -- users expect sub-200ms feed loads. Posts have nested comments (up to 5 levels). Users can tag posts with topics, and topic-based discovery is a core feature.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 1: Map the Access Patterns</h4>
+          <p>The team identifies five primary access patterns:</p>
+          <ol>
+            <li><strong>Feed generation:</strong> "Give me the 50 most recent posts from people I follow" -- a fan-out-on-read or fan-out-on-write problem</li>
+            <li><strong>Post with comments:</strong> "Load a post and its entire comment tree" -- hierarchical read</li>
+            <li><strong>Topic discovery:</strong> "Show me trending posts tagged with #distributed-systems" -- filtered aggregation</li>
+            <li><strong>Social graph:</strong> "Who do I follow? Who follows me? Mutual connections?" -- relationship traversal</li>
+            <li><strong>User profile:</strong> "Load a user's profile, stats, and recent activity" -- aggregate read</li>
+          </ol>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 2: Evaluate the Options Honestly</h4>
+          <p><strong>PostgreSQL strengths here:</strong> ACID transactions for follow/unfollow, strong consistency for comment counts and like counts, powerful indexing for topic discovery (GIN indexes on arrays or full-text search), mature ecosystem for analytics.</p>
+          <p><strong>PostgreSQL weaknesses here:</strong> Feed generation requires joining posts with the follow graph -- a query that touches potentially thousands of rows. Nested comments require recursive CTEs or adjacency list patterns. Horizontal scaling requires careful partitioning.</p>
+          <p><strong>MongoDB strengths here:</strong> Posts with nested comments map naturally to documents. Flexible schema for different post types (text, image, poll). Horizontal scaling via sharding is built in.</p>
+          <p><strong>MongoDB weaknesses here:</strong> The social graph (follows, mutual connections) requires cross-document queries. Topic-based discovery with sorting and pagination is less ergonomic. Multi-document transactions are possible but more expensive.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 3: The Actual Decision</h4>
+          <p>The team chooses <strong>PostgreSQL as the primary store</strong> with strategic denormalization:</p>
+          <pre><code>-- Core normalized tables
+CREATE TABLE users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  username VARCHAR(50) UNIQUE NOT NULL,
+  display_name VARCHAR(100) NOT NULL,
+  bio TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE follows (
+  follower_id UUID REFERENCES users(id),
+  followed_id UUID REFERENCES users(id),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  PRIMARY KEY (follower_id, followed_id)
+);
+
+CREATE TABLE posts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  author_id UUID REFERENCES users(id) NOT NULL,
+  body TEXT NOT NULL,
+  tags TEXT[] DEFAULT '{}',
+  -- Denormalized counters (updated via triggers)
+  comment_count INT DEFAULT 0,
+  like_count INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- GIN index for tag-based discovery
+CREATE INDEX idx_posts_tags ON posts USING GIN(tags);
+-- Composite index for feed queries
+CREATE INDEX idx_posts_author_created
+  ON posts(author_id, created_at DESC);</code></pre>
+          <p>For feed generation, they implement a <strong>fan-out-on-write</strong> approach with a materialized feed table:</p>
+          <pre><code>-- Pre-computed feed (CQRS read model)
+CREATE TABLE user_feeds (
+  user_id UUID REFERENCES users(id),
+  post_id UUID REFERENCES posts(id),
+  post_created_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (user_id, post_id)
+);
+
+CREATE INDEX idx_feeds_user_time
+  ON user_feeds(user_id, post_created_at DESC);
+
+-- Feed query: fast, single index scan
+SELECT p.* FROM user_feeds uf
+JOIN posts p ON p.id = uf.post_id
+WHERE uf.user_id = $1
+ORDER BY uf.post_created_at DESC
+LIMIT 50;</code></pre>
+          <p><strong>Why this works:</strong> PostgreSQL handles the relational core (users, follows, integrity constraints) well. The denormalized counters and materialized feed table give them read performance without abandoning consistency. The fan-out-on-write happens asynchronously via a background job, keeping write latency low while ensuring sub-200ms feed loads.</p>
+          <p><strong>What they deferred:</strong> If the social graph queries become a bottleneck (e.g., "friends of friends" recommendations), they have a clear path to add a graph database for that specific access pattern without rearchitecting the core.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+      <p>Use these prompts with Claude to practice data modeling decisions with real trade-off analysis.</p>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Design a Schema for an E-Commerce Domain</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You are designing the data model for an e-commerce platform that sells physical goods. Customers browse a catalog, add items to a cart, place orders, and track shipments. Products have variants (size, color), inventory is tracked per-warehouse, and pricing supports time-limited promotions.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Design the core schema and justify each normalization/denormalization decision.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I'm designing the data model for an e-commerce platform. Key entities: products (with size/color variants), inventory (per-warehouse), orders, line items, customers, and time-limited promotions.
+
+Access patterns:
+- Product detail page: load product + all variants + current price + stock levels
+- Cart checkout: verify stock, apply promotions, create order atomically
+- Inventory dashboard: stock levels across warehouses, low-stock alerts
+- Order history: customer's past orders with line items and shipment status
+
+Design a PostgreSQL schema for this domain. For each table, explain whether you normalized or denormalized and why. Identify which queries will be expensive and suggest indexes. Flag any spots where I should consider denormalization for read performance.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Products and variants separated (normalization) since variants change independently</li>
+            <li>Order line items snapshot the price at time of purchase (intentional denormalization)</li>
+            <li>Inventory normalized by warehouse but with aggregated "total stock" view or materialized column</li>
+            <li>Explicit index recommendations for the hottest queries</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Evaluate a Denormalization Decision</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>A team has denormalized their messaging system by embedding the sender's display name and avatar URL directly into each message document. They have 10M messages and growing. Users change their display names about once per year on average.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Analyze whether this denormalization was the right call and what the alternatives are.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Review this denormalization decision for a messaging system:
+
+Current design: Each message document embeds sender_display_name and sender_avatar_url directly, rather than joining to the users table on read.
+
+Facts:
+- 10M messages, growing by 500K/month
+- Display names change ~1x per year per user
+- Message list view shows 50 messages with sender info
+- 100K active users
+- Read-to-write ratio on messages: 50:1
+
+Evaluate this decision:
+1. Was embedding sender info the right call? What are the trade-offs they accepted?
+2. What happens when a user changes their display name? Calculate the update fan-out.
+3. What alternatives exist (lazy update, hybrid approach, CQRS)?
+4. At what scale or usage pattern would this decision break down?</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Quantified analysis: 50:1 read ratio justifies avoiding joins on reads</li>
+            <li>Update fan-out calculation: average user has ~100 messages, so name change updates ~100 docs</li>
+            <li>Recognition that infrequent name changes make the update cost acceptable</li>
+            <li>Identification of the breaking point (high-volume senders, frequent name changes)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--refactor">Refactor</span>
+        <h3 class="exercise-block__title">Plan a Zero-Downtime Migration</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Your team needs to split a monolithic <code>users</code> table into separate <code>accounts</code> (auth data) and <code>profiles</code> (display data) tables. The system handles 2,000 requests/second to the users table and cannot tolerate downtime.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Design an expand-and-contract migration plan with explicit steps and rollback points.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I need to split this table:
+
+CREATE TABLE users (
+  id UUID PRIMARY KEY,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  display_name VARCHAR(100),
+  bio TEXT,
+  avatar_url TEXT,
+  last_login TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+Into two tables:
+- accounts (id, email, password_hash, last_login, created_at) -- auth concerns
+- profiles (account_id, display_name, bio, avatar_url) -- display concerns
+
+Constraints: 2,000 req/s to the users table, zero downtime allowed, ~5M rows.
+
+Design a step-by-step expand-and-contract migration plan. For each step:
+1. What database changes are made
+2. What application code changes are deployed
+3. How to verify the step succeeded
+4. How to roll back if something goes wrong
+
+Include the SQL for each migration step and explain the ordering constraints.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Clear phased approach: create new tables, dual-write, backfill, switch reads, drop old columns</li>
+            <li>Each phase is independently deployable and reversible</li>
+            <li>Backfill strategy that does not lock the table (batched updates with sleep)</li>
+            <li>Verification queries at each step to confirm data integrity</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">SQL vs. NoSQL for a Specific Use Case</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>A startup is building a real-time collaboration tool (think Notion or Google Docs). Documents have a tree structure (pages contain blocks, blocks contain other blocks). Multiple users edit simultaneously. The team needs to decide between PostgreSQL with JSONB columns and MongoDB.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Argue both sides with specific technical evidence, then make a recommendation.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>A startup is building a real-time collaborative document editor. Key characteristics:
+
+- Documents are trees: pages -> blocks -> nested blocks (up to 10 levels)
+- Real-time collaboration: multiple users editing the same document
+- Operations: insert block, move block, update block content, delete block
+- Queries: load entire document tree, load single block + children, search across all documents
+- Scale: 100K documents, average 500 blocks per document, 50 concurrent editors per document
+- Team: 4 backend engineers, moderate PostgreSQL experience, no MongoDB experience
+
+Debate: PostgreSQL (with JSONB + ltree/materialized paths) vs. MongoDB
+
+For each option, argue:
+1. How the document tree is modeled
+2. How concurrent edits are handled
+3. How partial document loads work
+4. What the operational burden looks like for this team size
+5. Where each option will hit scaling walls
+
+Then make a final recommendation with your reasoning. Do not hedge -- pick one and defend it.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Honest assessment of both options with concrete technical details</li>
+            <li>Team experience and operational burden weighed as real factors</li>
+            <li>Recognition that the collaboration layer (CRDTs/OT) is orthogonal to the storage choice</li>
+            <li>A definitive recommendation with clear reasoning, not a non-answer</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">PR Review</span>
+          <div>
+            <h3>PR #247: Migrate analytics from PostgreSQL to ClickHouse</h3>
+            <p>Author wants to move all analytics queries to ClickHouse because "PostgreSQL is too slow for analytics."</p>
+          </div>
+        </div>
+
+        <p><strong>The proposal:</strong> Move 12 analytics tables from PostgreSQL to ClickHouse. Implement dual-write from the application layer. Deprecate all existing analytics queries.</p>
+
+        <h4>What a senior reviewer would flag:</h4>
+        <ul>
+          <li><strong>"What specific queries are too slow?"</strong> -- "PostgreSQL is slow for analytics" is not a diagnosis. Which queries? What are their current latencies? What have you tried (indexes, materialized views, partitioning) before reaching for a new system?</li>
+          <li><strong>"Dual-write from the application layer is fragile"</strong> -- If ClickHouse is down, do writes fail? Do you buffer? Change Data Capture (CDC) from PostgreSQL via Debezium is more reliable than application-level dual-write.</li>
+          <li><strong>"12 tables is a big bang migration"</strong> -- Start with the one or two tables that have the worst query performance. Prove the approach works, build operational confidence, then expand.</li>
+          <li><strong>"Who operates ClickHouse?"</strong> -- Adding a new database to your stack is not free. Someone needs to learn backup/restore, monitoring, capacity planning, and incident response for this system.</li>
+          <li><strong>"What is the rollback plan?"</strong> -- If ClickHouse does not work out, can you fall back to PostgreSQL without data loss?</li>
+        </ul>
+
+        <div class="design-review__rubric">
+          <h4>Review Rubric</h4>
+          <ul>
+            <li><strong>Evidence-based decisions:</strong> Does the proposal include benchmarks comparing current vs. expected performance?</li>
+            <li><strong>Incremental approach:</strong> Is the migration scoped to the minimum viable subset?</li>
+            <li><strong>Operational readiness:</strong> Has the team accounted for the operational cost of a new storage system?</li>
+            <li><strong>Rollback safety:</strong> Can the migration be reversed at each step without data loss?</li>
+            <li><strong>Data integrity:</strong> How is consistency between the two systems verified during the migration?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li><strong>Start with access patterns, not technology.</strong> Map your reads, writes, and consistency requirements before evaluating any database.</li>
+        <li><strong>Normalize by default, denormalize with evidence.</strong> Normalization is your safety net. Denormalize only when you have measured a performance problem and can quantify the trade-off.</li>
+        <li><strong>Schema evolution is a deployment problem.</strong> Use expand-and-contract migrations to evolve schemas without downtime. Every step should be reversible.</li>
+        <li><strong>CQRS is a spectrum, not a binary.</strong> A materialized view is lightweight CQRS. A separate read database is heavy CQRS. Match the complexity to the need.</li>
+        <li><strong>Adding a new database is never just a technical decision.</strong> Every storage system you add increases operational burden. Factor in monitoring, backups, incident response, and team expertise.</li>
+        <li><strong>Polyglot persistence is a strategy, not a default.</strong> Using the best tool for each job sounds great until you have five databases and a team of three. Start simple and add complexity when the pain justifies it.</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>Designing Data-Intensive Applications</strong> by Martin Kleppmann -- The definitive guide to data systems trade-offs</li>
+          <li><strong>Database Internals</strong> by Alex Petrov -- Deep dive into how storage engines actually work</li>
+          <li><strong>CQRS Documents</strong> by Greg Young -- The original articulation of CQRS as a pattern</li>
+          <li><strong>Evolutionary Database Design</strong> by Martin Fowler -- Practical patterns for schema evolution</li>
+        </ul>
+      </div>
+
+      <div class="module-nav">
+        <a href="../05-domain-modeling/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 5: Domain-Driven Design</span>
+        </a>
+        <a href="../07-event-driven/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next</span>
+          <span class="module-nav__title">Module 7: Event-Driven Architecture</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer"><div class="container"><p>Software Design School — Built for tech leads who ship.</p></div></footer>
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

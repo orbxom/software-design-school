@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Software Design School</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/shared.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+
+  <nav class="site-nav">
+    <div class="container">
+      <a href="index.html" class="site-nav__logo">Software <span>Design</span> School</a>
+      <ul class="site-nav__links">
+        <li><a href="#modules">Modules</a></li>
+        <li><a href="#how-it-works">How It Works</a></li>
+        <li><a href="#about">About</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="landing-hero">
+    <div class="container">
+      <h1 class="landing-hero__title">Master Software <span>Design</span> Decisions</h1>
+      <p class="landing-hero__subtitle">10 modules. Real scenarios. Built for tech leads who need to make the call.</p>
+    </div>
+  </section>
+
+  <!-- How It Works -->
+  <section id="how-it-works" class="section">
+    <div class="container">
+      <h2 style="text-align:center; margin-top:0;">How It Works</h2>
+      <p style="text-align:center; max-width:36rem; margin:0 auto var(--space-xl);">Each module pairs reading with hands-on Claude Code exercises. You learn the concepts, then practice making real design decisions with an AI collaborator.</p>
+      <div class="how-it-works">
+        <div class="how-it-works__step">
+          <span class="how-it-works__icon">📖</span>
+          <h3>Read the Concepts</h3>
+          <p>Concise theory focused on decisions tech leads actually face — not textbook fluff.</p>
+        </div>
+        <div class="how-it-works__step">
+          <span class="how-it-works__icon">⌨️</span>
+          <h3>Open Claude Code</h3>
+          <p>Launch a Claude Code session alongside the course. Copy exercise prompts directly into your terminal.</p>
+        </div>
+        <div class="how-it-works__step">
+          <span class="how-it-works__icon">🎯</span>
+          <h3>Practice the Decisions</h3>
+          <p>Build, review, refactor, and debate designs — the same work you do as a tech lead, with guided practice.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Course Modules -->
+  <section id="modules" class="section">
+    <div class="container">
+      <h2 style="text-align:center; margin-top:0;">Course Modules</h2>
+      <div class="module-grid">
+
+        <a href="modules/01-principles/index.html" class="module-card">
+          <span class="module-card__number">01</span>
+          <div class="module-card__title">Design Principles That Actually Matter</div>
+          <p class="module-card__question">Which principles should I enforce vs. treat as guidelines?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">SOLID</span>
+            <span class="module-card__tag">YAGNI</span>
+            <span class="module-card__tag">Composition</span>
+            <span class="module-card__tag">Coupling</span>
+          </div>
+        </a>
+
+        <a href="modules/02-patterns/index.html" class="module-card">
+          <span class="module-card__number">02</span>
+          <div class="module-card__title">Design Patterns as Decision Tools</div>
+          <p class="module-card__question">When does a pattern help vs. over-engineering?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">Strategy</span>
+            <span class="module-card__tag">Observer</span>
+            <span class="module-card__tag">Factory</span>
+            <span class="module-card__tag">Adapter</span>
+          </div>
+        </a>
+
+        <a href="modules/03-architecture/index.html" class="module-card">
+          <span class="module-card__number">03</span>
+          <div class="module-card__title">Clean Architecture in Practice</div>
+          <p class="module-card__question">How do I structure a codebase to survive 3 years of growth?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">Boundaries</span>
+            <span class="module-card__tag">Hex Architecture</span>
+            <span class="module-card__tag">Dependencies</span>
+          </div>
+        </a>
+
+        <a href="modules/04-api-design/index.html" class="module-card">
+          <span class="module-card__number">04</span>
+          <div class="module-card__title">API Design for Long-Lived Systems</div>
+          <p class="module-card__question">How do I design APIs that are hard to misuse and easy to evolve?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">REST</span>
+            <span class="module-card__tag">Versioning</span>
+            <span class="module-card__tag">Idempotency</span>
+            <span class="module-card__tag">Contracts</span>
+          </div>
+        </a>
+
+        <a href="modules/05-domain-modeling/index.html" class="module-card">
+          <span class="module-card__number">05</span>
+          <div class="module-card__title">Domain-Driven Design for Tech Leads</div>
+          <p class="module-card__question">How do I model complexity without drowning in abstraction?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">Bounded Contexts</span>
+            <span class="module-card__tag">Aggregates</span>
+            <span class="module-card__tag">Ubiquitous Language</span>
+          </div>
+        </a>
+
+        <a href="modules/06-data-modeling/index.html" class="module-card">
+          <span class="module-card__number">06</span>
+          <div class="module-card__title">Data Modeling and Storage Decisions</div>
+          <p class="module-card__question">How do I choose schemas and data flows that scale?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">SQL vs NoSQL</span>
+            <span class="module-card__tag">Normalization</span>
+            <span class="module-card__tag">CQRS</span>
+            <span class="module-card__tag">Migrations</span>
+          </div>
+        </a>
+
+        <a href="modules/07-event-driven/index.html" class="module-card">
+          <span class="module-card__number">07</span>
+          <div class="module-card__title">Event-Driven Architecture</div>
+          <p class="module-card__question">When should I use events and async flows vs. direct calls?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">Events</span>
+            <span class="module-card__tag">Message Brokers</span>
+            <span class="module-card__tag">Sagas</span>
+            <span class="module-card__tag">Event Sourcing</span>
+          </div>
+        </a>
+
+        <a href="modules/08-testing/index.html" class="module-card">
+          <span class="module-card__number">08</span>
+          <div class="module-card__title">Testing Strategy and Quality Architecture</div>
+          <p class="module-card__question">What testing approach gives confidence without slowing the team?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">Test Pyramid</span>
+            <span class="module-card__tag">Integration Tests</span>
+            <span class="module-card__tag">Contracts</span>
+            <span class="module-card__tag">TDD</span>
+          </div>
+        </a>
+
+        <a href="modules/09-refactoring/index.html" class="module-card">
+          <span class="module-card__number">09</span>
+          <div class="module-card__title">Strategic Refactoring and Technical Debt</div>
+          <p class="module-card__question">How do I refactor safely while shipping features?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">Strangler Fig</span>
+            <span class="module-card__tag">Debt Taxonomy</span>
+            <span class="module-card__tag">Safe Moves</span>
+          </div>
+        </a>
+
+        <a href="modules/10-system-design/index.html" class="module-card">
+          <span class="module-card__number">10</span>
+          <div class="module-card__title">System Design and Scaling Decisions</div>
+          <p class="module-card__question">How do I design systems that handle real-world failures?</p>
+          <div class="module-card__tags">
+            <span class="module-card__tag">Caching</span>
+            <span class="module-card__tag">Load Balancing</span>
+            <span class="module-card__tag">CAP Theorem</span>
+            <span class="module-card__tag">Observability</span>
+          </div>
+        </a>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- About -->
+  <section id="about" class="section">
+    <div class="container">
+      <div class="about-section">
+        <h2 style="margin-top:0;">About This Course</h2>
+        <p>Software design isn't about knowing patterns — it's about knowing when to apply them. This course is built for tech leads who make architectural decisions under real constraints: deadlines, legacy code, growing teams, and shifting requirements.</p>
+        <p>Each module pairs concise theory with hands-on Claude Code exercises. You won't just read about design principles — you'll practice applying them to realistic scenarios, debating trade-offs, and reviewing code the way you do in your daily work.</p>
+        <p style="color: var(--text-secondary); font-size: 0.9rem; margin-top: var(--space-xl);">You'll need: a modern browser, <a href="https://docs.anthropic.com/en/docs/claude-code/overview">Claude Code CLI</a>, and a code editor.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Software Design School — Built for tech leads who ship.</p>
+    </div>
+  </footer>
+
+  <script src="js/shared.js"></script>
+</body>
+</html>

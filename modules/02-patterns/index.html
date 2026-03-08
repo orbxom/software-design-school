@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 2: Design Patterns as Decision Tools | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="container">
+      <a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a>
+      <ul class="site-nav__links">
+        <li><a href="../../index.html#modules">All Modules</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container content-narrow">
+      <span class="module-hero__number">Module 2</span>
+      <h1 class="module-hero__title">Design Patterns as Decision Tools</h1>
+      <p class="module-hero__question">When does a pattern help vs. over-engineering?</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min with Claude Code</span>
+        <span class="module-hero__meta-item">Prereq: Module 1</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What you'll be able to do</h4>
+        <ul>
+          <li>Evaluate whether a pattern resolves a real force in your design or adds accidental complexity</li>
+          <li>Apply Strategy, Observer, Factory, Decorator, and Adapter in modern codebases without ceremony</li>
+          <li>Use patterns as shared vocabulary in design reviews and architecture discussions</li>
+          <li>Identify and push back on pattern misuse during code review</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Patterns Are Vocabulary, Not Blueprints</h2>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Patterns Name Decisions You Already Make</h3>
+        <div class="concept-card__body">
+          <p>You have used the Strategy pattern hundreds of times without calling it that. Every time you passed a comparator to a sort function, injected a logger, or swapped a payment provider behind an interface, you were applying Strategy. Patterns are not inventions &mdash; they are names for recurring solutions. The value is communication: when you say "we use Strategy here," every experienced developer on your team immediately understands the shape of the code, the extension points, and the constraints.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Forces, Not Features</h3>
+        <div class="concept-card__body">
+          <p>The Gang of Four book is often taught as a catalog of 23 things to memorize. That misses the point entirely. Each pattern exists to resolve a specific <strong>force</strong> &mdash; a tension between competing design goals. Factory resolves the force between object creation and decoupling from concrete types. Observer resolves the force between components that must react to each other and components that should not know about each other. If you cannot name the force, you do not need the pattern.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Modern Patterns Are Lightweight</h3>
+        <div class="concept-card__body">
+          <p>In 2024, you do not need an <code>AbstractNotificationStrategyFactory</code>. Languages have evolved. TypeScript has union types and first-class functions. Python has protocols and decorators. Go has interfaces satisfied implicitly. The patterns still apply &mdash; the implementations got simpler. A Strategy in TypeScript is often just a function parameter. A Decorator in Python is literally <code>@decorator</code>. Recognize the pattern, use the lightest implementation your language supports.</p>
+        </div>
+      </div>
+
+      <div class="spectrum-bar">
+        <div class="spectrum-bar__labels">
+          <span>Under-engineering: Raw conditionals everywhere, no extension points</span>
+          <span>Over-engineering: Patterns for hypothetical requirements</span>
+        </div>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 55%"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">Vocabulary Check</p>
+        <p><strong>Force:</strong> A design tension that a pattern resolves (e.g., "I need to vary behavior without changing callers"). <strong>Ceremony:</strong> The boilerplate a pattern requires in a given language. <strong>Accidental complexity:</strong> Complexity introduced by the solution, not by the problem itself. A pattern is justified when it reduces net complexity; it is over-engineering when its ceremony exceeds the force it resolves.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Five Patterns That Actually Matter</h2>
+      <p>Of the classic 23 GoF patterns, these five appear constantly in modern production code. The rest are either language-specific workarounds, rarely needed, or have been absorbed into language features.</p>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Pattern</th>
+            <th>Use When</th>
+            <th>Avoid When</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Strategy</strong></td>
+            <td>You have 3+ interchangeable behaviors, or you expect new ones. Sorting algorithms, notification channels, pricing rules, auth providers.</td>
+            <td>There are only 2 cases and they are stable. An <code>if/else</code> is fine.</td>
+          </tr>
+          <tr>
+            <td><strong>Observer</strong></td>
+            <td>Multiple components must react to a state change, but the source should not know who listens. Event systems, UI reactivity, domain events.</td>
+            <td>You have a single consumer. A direct function call is clearer. Also avoid when ordering of handlers matters &mdash; Observer makes ordering implicit.</td>
+          </tr>
+          <tr>
+            <td><strong>Factory</strong></td>
+            <td>Object creation is complex, involves configuration, or callers should not depend on concrete types. DI containers, plugin systems, test doubles.</td>
+            <td>Construction is trivial. <code>new Thing(a, b)</code> is perfectly fine when there is one concrete type and no polymorphism.</td>
+          </tr>
+          <tr>
+            <td><strong>Decorator</strong></td>
+            <td>You need to layer behavior onto an existing interface without modifying it. Logging, caching, retry logic, auth middleware, rate limiting.</td>
+            <td>Decorators stack &mdash; if you have 5+ layers, debugging becomes painful. Consider whether composition or a pipeline is clearer.</td>
+          </tr>
+          <tr>
+            <td><strong>Adapter</strong></td>
+            <td>You are integrating an external dependency whose interface does not match yours. Third-party SDKs, legacy systems, cross-boundary translations.</td>
+            <td>You control both sides. Just change the interface directly instead of wrapping it.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">Anti-Pattern: Pattern Obsession</p>
+        <p>Pattern obsession is the design equivalent of resume-driven development. It shows up when a developer uses Visitor to iterate a list, wraps every constructor in an Abstract Factory, or introduces Observer between two objects that could just call each other. The tell: the pattern adds more indirection than the problem had complexity. In code review, ask: "What force does this pattern resolve?" If the answer is "it might be useful someday," reject it. YAGNI applies to patterns as much as features.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study: The Notification System</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>The Scenario</h3>
+          <p>Your team is building a notification service that must deliver messages through four channels: email, SMS, push notifications, and Slack. The product team has hinted at adding webhook and Microsoft Teams support within the quarter. Each channel has its own delivery API, retry semantics, and formatting rules. How do you structure this?</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Approach A: The Switch Statement</h4>
+          <p>The simplest possible implementation. One function, one switch on channel type.</p>
+<pre><code>// TypeScript - Approach A
+function sendNotification(channel: string, message: Message): void {
+  switch (channel) {
+    case "email":
+      formatForEmail(message);
+      emailClient.send(message.to, message.subject, message.body);
+      break;
+    case "sms":
+      const smsBody = truncate(message.body, 160);
+      twilioClient.messages.create({ to: message.to, body: smsBody });
+      break;
+    case "push":
+      pushService.send(message.deviceId, {
+        title: message.subject,
+        body: message.body,
+      });
+      break;
+    case "slack":
+      slackClient.chat.postMessage({
+        channel: message.slackChannel,
+        text: formatMarkdown(message.body),
+      });
+      break;
+  }
+}</code></pre>
+          <p><strong>Trade-off:</strong> Readable, easy to debug, zero abstraction overhead. But every new channel means modifying this function, and the formatting/retry logic for each channel will bloat it quickly. With 6+ channels, this becomes a 200-line function that violates Open/Closed.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Approach B: Strategy Pattern (Function-Based)</h4>
+          <p>Each channel is a function conforming to a shared signature. A registry maps channel names to handlers.</p>
+<pre><code>// TypeScript - Approach B
+type NotificationSender = (message: Message) =&gt; Promise&lt;DeliveryResult&gt;;
+
+const senders: Record&lt;string, NotificationSender&gt; = {
+  email: async (msg) =&gt; {
+    const html = renderEmailTemplate(msg);
+    return emailClient.send(msg.to, msg.subject, html);
+  },
+  sms: async (msg) =&gt; {
+    const body = truncate(msg.body, 160);
+    return twilioClient.messages.create({ to: msg.to, body });
+  },
+  push: async (msg) =&gt; {
+    return pushService.send(msg.deviceId, {
+      title: msg.subject, body: msg.body,
+    });
+  },
+  slack: async (msg) =&gt; {
+    return slackClient.chat.postMessage({
+      channel: msg.slackChannel, text: formatMarkdown(msg.body),
+    });
+  },
+};
+
+async function sendNotification(
+  channel: string, message: Message
+): Promise&lt;DeliveryResult&gt; {
+  const sender = senders[channel];
+  if (!sender) throw new Error(`Unknown channel: ${channel}`);
+  return sender(message);
+}</code></pre>
+          <p><strong>Trade-off:</strong> Adding a channel means adding one entry to the registry &mdash; no existing code changes. Each sender is independently testable. The cost is mild indirection: a developer must look up the registry to find the implementation. This is worth it the moment you have 4+ channels or expect growth.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Approach C: Strategy + Decorator (Layered Concerns)</h4>
+          <p>Same as Approach B, but with cross-cutting concerns layered via decorators.</p>
+<pre><code>// TypeScript - Approach C
+function withRetry(
+  sender: NotificationSender, maxRetries = 3
+): NotificationSender {
+  return async (msg) =&gt; {
+    for (let attempt = 1; attempt &lt;= maxRetries; attempt++) {
+      try {
+        return await sender(msg);
+      } catch (err) {
+        if (attempt === maxRetries) throw err;
+        await delay(attempt * 1000);
+      }
+    }
+    throw new Error("Unreachable");
+  };
+}
+
+function withMetrics(
+  sender: NotificationSender, channel: string
+): NotificationSender {
+  return async (msg) =&gt; {
+    const start = Date.now();
+    try {
+      const result = await sender(msg);
+      metrics.record(channel, "success", Date.now() - start);
+      return result;
+    } catch (err) {
+      metrics.record(channel, "failure", Date.now() - start);
+      throw err;
+    }
+  };
+}
+
+// Compose: each channel gets retry + metrics for free
+for (const [name, sender] of Object.entries(senders)) {
+  senders[name] = withMetrics(withRetry(sender), name);
+}</code></pre>
+          <p><strong>Trade-off:</strong> Retry and metrics logic is written once, applied uniformly. But decorator stacking can obscure the call path during debugging. Use this when cross-cutting concerns are real and repeated, not when you have one channel that needs retry.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Exercises with Claude Code</h2>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Pattern Identification Challenge</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You are reviewing a codebase with several design problems. Each one is best solved by a specific pattern &mdash; but only if applied judiciously.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Give Claude the following prompt and work through each scenario, debating whether the pattern is justified or whether a simpler approach suffices.</p>
+        </div>
+        <div class="claude-prompt">Present me with 5 realistic code scenarios in TypeScript where a design pattern might apply. For each scenario: show me 15-25 lines of problematic code, ask me which pattern would help, then after I answer, show me the refactored version AND explain when the pattern would be overkill for that scenario. Focus on Strategy, Observer, Factory, Decorator, and Adapter. Make the scenarios progressively harder.<button class="claude-prompt__copy">Copy</button></div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--refactor">Refactor</span>
+        <h3 class="exercise-block__title">Switch Statement Surgery</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Large switch statements on type discriminators are the most common refactoring target in production code. Not all of them need patterns &mdash; the challenge is knowing which ones do.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Use Claude to generate a realistic switch statement, then refactor it together.</p>
+        </div>
+        <div class="claude-prompt">Generate a 40-line TypeScript function that uses a switch statement to handle different payment methods (credit card, PayPal, bank transfer, crypto, Apple Pay). Each case has distinct validation, processing, and receipt-generation logic. Then guide me through refactoring it to the Strategy pattern step by step, explaining at each step what we gain and what complexity we add. At the end, tell me honestly: was the refactor worth it for this specific case?<button class="claude-prompt__copy">Copy</button></div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">Builder vs. Constructor Overloads</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>The Builder pattern is one of the most debated in modern development. Some teams swear by it; others consider it unnecessary ceremony in languages with named parameters or object literals.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Discussion</p>
+          <p>Have Claude argue both sides, then form your own opinion.</p>
+        </div>
+        <div class="claude-prompt">I want to debate the Builder pattern. Take the position that Builder is almost always unnecessary in TypeScript/Python, given named parameters, object literals, and partial types. Present your strongest arguments with code examples. After I push back, switch sides and argue for Builder using cases where it genuinely shines (immutable objects, complex validation, fluent APIs). End with a decision framework: when should a tech lead mandate Builder vs. reject it in code review?<button class="claude-prompt__copy">Copy</button></div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Pattern Misuse Detector</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>One of the hardest skills in code review is identifying patterns that are technically correct but architecturally wrong &mdash; solving a problem that does not exist, or adding indirection that makes the codebase harder to navigate.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Have Claude generate over-engineered code and practice identifying what should be simplified.</p>
+        </div>
+        <div class="claude-prompt">Generate 4 examples of pattern misuse in production-style TypeScript code (30-40 lines each). Include: (1) an Abstract Factory where a simple constructor call would suffice, (2) an Observer between two objects that should just call each other, (3) a Decorator chain so deep it is harder to debug than the original, (4) a Strategy pattern wrapping a single implementation that will never vary. For each one, show me the over-engineered version first. After I identify the problem, show the simplified version and explain the heuristic for catching this in code review.<button class="claude-prompt__copy">Copy</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">PR Review</span>
+          <div>
+            <h3>PR #247: Refactor report generation to use Visitor pattern</h3>
+            <p>A junior developer has submitted a PR that replaces a straightforward report generator with a full Visitor implementation. The system generates three types of reports: PDF, CSV, and HTML. The previous code used a simple switch statement in a <code>generateReport(type, data)</code> function. The new code introduces <code>ReportVisitor</code>, <code>ReportElement</code>, <code>ConcreteReportVisitor</code>, and <code>AcceptableReport</code> interfaces.</p>
+          </div>
+        </div>
+
+        <h4>Your Review</h4>
+        <p>As the tech lead, evaluate this PR. Consider:</p>
+        <ul>
+          <li><strong>Force analysis:</strong> What force does Visitor resolve? Is that force present here? Visitor handles operations on a heterogeneous object structure &mdash; but reports are a single type with varying output formats.</li>
+          <li><strong>Complexity budget:</strong> The switch statement was 25 lines. The Visitor adds 4 interfaces, 3 concrete visitors, and an accept method on every report section. Is the indirection justified?</li>
+          <li><strong>The right pattern:</strong> If any pattern is warranted, Strategy (one renderer per format) is a better fit than Visitor. But with only 3 formats and no planned growth, even Strategy might be overkill.</li>
+          <li><strong>How to give feedback:</strong> Acknowledge the developer's initiative. Explain why the pattern does not fit. Suggest the simpler alternative. Do not just say "revert it."</li>
+        </ul>
+
+        <div class="design-review__rubric">
+          <h4>Review Rubric</h4>
+          <ul>
+            <li><strong>Force identification:</strong> Did you correctly identify that Visitor solves the wrong problem here?</li>
+            <li><strong>Proportional response:</strong> Did you suggest the simplest change that resolves the actual force (if any)?</li>
+            <li><strong>Constructive feedback:</strong> Would your review help the developer grow, or just shut them down?</li>
+            <li><strong>Trade-off awareness:</strong> Did you acknowledge that the original switch might be fine as-is?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li>Patterns are vocabulary for communicating design decisions, not blueprints to follow religiously.</li>
+        <li>Every pattern resolves a specific force. If you cannot name the force, you do not need the pattern.</li>
+        <li>Five patterns cover 90% of real-world needs: Strategy, Observer, Factory, Decorator, Adapter. Master these deeply before collecting more.</li>
+        <li>Modern languages have absorbed much of the ceremony. A Strategy can be a function. A Decorator can be a wrapper. Use the lightest implementation your language supports.</li>
+        <li>The switch statement is not the enemy. A clear 20-line switch is better than a 5-file pattern implementation that solves a hypothetical problem.</li>
+        <li>In code review, always ask: "What force does this pattern resolve?" It is the single most effective question for catching over-engineering.</li>
+        <li>Pattern misuse is more damaging than no patterns at all. Unnecessary indirection makes code harder to read, debug, and onboard into.</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>Design Patterns: Elements of Reusable Object-Oriented Software</strong> (GoF) &mdash; Read the intent and applicability sections, skip the Smalltalk examples</li>
+          <li><strong>Head First Design Patterns</strong> (Freeman &amp; Robson) &mdash; Better teaching, same patterns, more accessible</li>
+          <li><strong>Refactoring to Patterns</strong> (Kerievsky) &mdash; How to evolve toward patterns rather than start with them</li>
+          <li><strong>A Philosophy of Software Design</strong> (Ousterhout) &mdash; Chapter on complexity and the dangers of unnecessary abstraction</li>
+          <li><strong>Game Programming Patterns</strong> (Nystrom) &mdash; Free online; the best modern treatment of when patterns actually help</li>
+        </ul>
+      </div>
+
+      <div class="module-nav">
+        <a href="../01-principles/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 1: Design Principles That Actually Matter</span>
+        </a>
+        <a href="../03-architecture/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next</span>
+          <span class="module-nav__title">Module 3: Clean Architecture in Practice</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Software Design School — Built for tech leads who ship.</p>
+    </div>
+  </footer>
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

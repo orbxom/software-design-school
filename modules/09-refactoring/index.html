@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 9: Strategic Refactoring and Technical Debt | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="container">
+      <a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a>
+      <ul class="site-nav__links">
+        <li><a href="../../index.html#modules">All Modules</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container content-narrow">
+      <span class="module-hero__number">Module 09</span>
+      <h1 class="module-hero__title">Strategic Refactoring and Technical Debt</h1>
+      <p class="module-hero__question">"How do I refactor safely while shipping features?"</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min</span>
+        <span class="module-hero__meta-item">Prereq: Module 8</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What You'll Be Able To Do</h4>
+        <ul>
+          <li>Classify technical debt and prioritize what to pay down first</li>
+          <li>Apply the strangler fig pattern to migrate systems incrementally</li>
+          <li>Execute safe refactoring moves in codebases without test coverage</li>
+          <li>Build a business case for refactoring that stakeholders actually buy</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Classifying Technical Debt</h2>
+      <p>Not all technical debt is created equal. Some debt was taken on deliberately to hit a deadline. Other debt accumulated silently as requirements evolved. The first step to managing debt is knowing what kind you're dealing with.</p>
+
+      <div class="concept-card">
+        <div class="concept-card__title">The Debt Quadrant</div>
+        <div class="concept-card__body">
+          <p>Technical debt falls along two axes: <strong>intentional vs. accidental</strong> and <strong>local vs. systemic</strong>. Intentional-local debt ("we'll skip validation on this endpoint to ship Friday") is the easiest to manage. Accidental-systemic debt ("our entire data layer assumes single-tenancy") is the hardest. Knowing the quadrant tells you the payoff strategy.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <div class="concept-card__title">Intentional vs. Accidental</div>
+        <div class="concept-card__body">
+          <p><strong>Intentional debt</strong> is a conscious trade-off: "We know this isn't ideal, but we're choosing speed." It comes with a known cost and a plan to revisit. <strong>Accidental debt</strong> comes from ignorance or shifting requirements: "We didn't realize the schema wouldn't scale." Accidental debt is more dangerous because nobody planned for the cleanup.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <div class="concept-card__title">Local vs. Systemic</div>
+        <div class="concept-card__body">
+          <p><strong>Local debt</strong> lives in one module, file, or function. You can fix it in a single PR without coordinating across teams. <strong>Systemic debt</strong> is woven through multiple services, data models, or team boundaries. It requires a migration strategy, not just a refactor. The payoff timeline for systemic debt is months, not hours.</p>
+        </div>
+      </div>
+
+      <div class="spectrum-bar">
+        <div class="spectrum-bar__labels">
+          <span>Quick fix (local, intentional)</span>
+          <span>Migration project (systemic, accidental)</span>
+        </div>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 25%"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span>Hours</span>
+          <span>Months</span>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <div class="callout__title">The Interest Metaphor Breaks Down</div>
+        <p>Financial debt has a fixed interest rate. Technical debt compounds unpredictably -- one poorly-designed interface might cost nothing for a year, then suddenly block three teams when a new integration arrives. Track debt by <strong>blast radius</strong> and <strong>frequency of pain</strong>, not by some imaginary interest rate.</p>
+      </div>
+
+      <h3>Safe Refactoring Without Tests</h3>
+      <p>The textbook says "write tests before refactoring." But if the codebase had good tests, you probably wouldn't need to refactor. These mechanical transformations are safe because they preserve behavior by construction:</p>
+
+      <div class="concept-card">
+        <div class="concept-card__title">Behavior-Preserving Moves</div>
+        <div class="concept-card__body">
+          <p><strong>Extract Method</strong> -- Pull a block of code into a named function. The logic doesn't change; you just give it a name. <strong>Move Field</strong> -- Relocate a piece of data to the class that actually uses it. <strong>Rename</strong> -- Change a name to match current understanding. <strong>Extract Class</strong> -- Split a class that has two responsibilities into two classes. These moves are safe precisely because they don't change what the code does -- they change how it's organized.</p>
+        </div>
+      </div>
+
+      <pre><code>// Before: 80-line method doing validation, transformation, and persistence
+processOrder(order) {
+  // 20 lines of validation...
+  // 30 lines of price calculation...
+  // 30 lines of database writes...
+}
+
+// After: Same behavior, three named steps
+processOrder(order) {
+  const validated = this.validateOrder(order);
+  const priced = this.calculatePricing(validated);
+  this.persistOrder(priced);
+}</code></pre>
+
+      <h3>The Strangler Fig Pattern</h3>
+      <p>Named after the fig tree that slowly grows around its host, this pattern lets you replace a legacy system piece by piece. New requests get routed to the new implementation. Old code stays running until every path has been migrated. No big-bang cutover, no "rewrite weekend."</p>
+
+      <pre><code>// Strangler fig in practice: route by feature flag
+function handleRequest(req) {
+  if (featureFlags.isEnabled('new-billing', req.accountId)) {
+    return newBillingService.handle(req);
+  }
+  return legacyBillingService.handle(req);
+}
+
+// Phase 1: 5% of accounts on new system
+// Phase 2: 25% after validation
+// Phase 3: 100% after confidence builds
+// Phase 4: Remove legacy code and feature flag</code></pre>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+      <p>Every refactoring strategy comes with costs. The goal isn't to eliminate risk but to choose the risk profile that fits your situation.</p>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Strategy</th>
+            <th>Strengths</th>
+            <th>Risks</th>
+            <th>Best When</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Strangler Fig</strong></td>
+            <td>Incremental, reversible, ships continuously</td>
+            <td>Dual maintenance, routing complexity, longer timeline</td>
+            <td>High-traffic systems that can't afford downtime</td>
+          </tr>
+          <tr>
+            <td><strong>Big-Bang Rewrite</strong></td>
+            <td>Clean slate, no legacy constraints, simpler final state</td>
+            <td>Months with no delivery, scope creep, "second system effect"</td>
+            <td>System is small, well-understood, and not evolving fast</td>
+          </tr>
+          <tr>
+            <td><strong>Branch by Abstraction</strong></td>
+            <td>One codebase, no routing layer, gradual swap</td>
+            <td>Requires discipline to maintain the abstraction boundary</td>
+            <td>Replacing an internal dependency (ORM, HTTP client, cache layer)</td>
+          </tr>
+          <tr>
+            <td><strong>Opportunistic Cleanup</strong></td>
+            <td>No dedicated time needed, continuous improvement</td>
+            <td>Never addresses systemic issues, can bloat PRs</td>
+            <td>Local debt in areas you're actively working on</td>
+          </tr>
+          <tr>
+            <td><strong>Dedicated Refactoring Sprint</strong></td>
+            <td>Focused effort, team alignment, tackles big items</td>
+            <td>Hard to justify repeatedly, creates delivery gaps</td>
+            <td>One-time systemic fix with clear before/after metrics</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <div class="callout__title">The Rewrite Trap</div>
+        <p>Big-bang rewrites fail more often than they succeed. The original system has years of edge-case handling baked in. Rewrites tend to reproduce the known behavior and then stall on the unknown behavior -- the exact complexity that made the old system hard to maintain. Before proposing a rewrite, ask: "Can I name every behavior this system has?" If the answer is no, you're not ready to rewrite it.</p>
+      </div>
+
+      <h3>Making the Business Case</h3>
+      <p>Stakeholders don't care about code quality in the abstract. They care about delivery speed, incident rates, and onboarding time. Frame refactoring in those terms:</p>
+
+      <div class="concept-card">
+        <div class="concept-card__title">Translating Debt to Business Impact</div>
+        <div class="concept-card__body">
+          <p><strong>Velocity drain:</strong> "This module adds 3 days to every feature that touches billing." <strong>Incident cost:</strong> "We've had 4 production incidents in this area in the last quarter, each costing ~8 hours of engineering time." <strong>Onboarding tax:</strong> "New engineers take 2 extra weeks to become productive because of this architecture." <strong>Opportunity cost:</strong> "We can't build multi-currency support without first untangling the pricing logic."</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>The Billing Service Everyone Is Afraid to Touch</h3>
+          <p>A 5-year-old billing service processes $2M/day. It has 40,000 lines of code, 12% test coverage, and handles 47 different pricing models accumulated through acquisitions. Three senior engineers have left since it was written. The last person who tried to "clean it up" caused a double-charging incident that took 6 hours to resolve. Product wants to add subscription tiers next quarter.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <div class="case-study__approach-title">Phase 1: Understand Before You Touch (Weeks 1-2)</div>
+          <p>Map the system's boundaries. Which services call the billing API? What data flows in and out? Instrument the existing code with logging to discover which pricing models are actually used in production. Two of the 47 models might account for 90% of transactions.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <div class="case-study__approach-title">Phase 2: Build a Safety Net (Weeks 3-4)</div>
+          <p>Don't try to unit test 40,000 lines. Instead, write <strong>characterization tests</strong> at the API boundary: capture real request/response pairs from production logs and replay them against the service. If the output matches, the behavior is preserved. This gives you a regression safety net without understanding every internal branch.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <div class="case-study__approach-title">Phase 3: Strangler Fig the New Feature (Weeks 5-10)</div>
+          <p>Build the subscription tier logic as a new service behind a feature flag. Route new subscription customers to the new service. Keep legacy pricing on the old path. You're not refactoring the old code -- you're growing around it. Each new pricing model goes into the new service from now on.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <div class="case-study__approach-title">Phase 4: Migrate and Retire (Ongoing)</div>
+          <p>One pricing model at a time, migrate from old to new. Use the characterization tests to verify equivalence. When a pricing model is fully migrated and the feature flag shows 0% traffic on the old path, delete the old code. Celebrate each deletion -- the codebase gets smaller, not bigger.</p>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout__title">Why This Works</div>
+          <p>At no point did anyone propose "rewrite billing from scratch." The new subscription feature shipped on time using the new service. Legacy code got smaller over months, not in one risky weekend. The team built confidence with each successful migration, and stakeholders saw features shipping throughout the process.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+      <p>Open Claude Code and work through these exercises. Each one practices a different refactoring skill that you'll use as a tech lead.</p>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <div class="exercise-block__title">Create a Refactoring Plan for Legacy Code</div>
+        <div class="exercise-block__context">
+          <div class="exercise-block__label">Context</div>
+          <p>You've inherited a monolithic order processing module. Before touching any code, you need a structured plan that identifies risks, priorities, and sequencing.</p>
+        </div>
+        <div class="claude-prompt">Create a legacy refactoring plan for an order processing module with these characteristics:
+- 15,000 lines in a single file (OrderProcessor.java)
+- Handles order validation, pricing, inventory checks, payment, and email notifications
+- 8% test coverage, all tests are brittle end-to-end tests
+- 3 teams depend on this module's internal classes directly
+- Last major change was 18 months ago
+
+Generate:
+1. A dependency map showing which responsibilities are tangled
+2. A prioritized list of extract-class refactorings with risk ratings
+3. A phase plan (4 phases) with milestones and rollback strategies
+4. Characterization test examples for the highest-risk extractions
+5. A stakeholder summary I can present in a 15-minute meeting<button class="claude-prompt__copy">Copy</button></div>
+        <div class="exercise-block__look-for">
+          <div class="exercise-block__label">What to Look For</div>
+          <p>The plan should sequence extractions so low-risk moves happen first, building confidence. It should identify shared mutable state as the biggest risk. The stakeholder summary should use business language, not code jargon.</p>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--refactor">Refactor</span>
+        <div class="exercise-block__title">Practice Extract-and-Delegate</div>
+        <div class="exercise-block__context">
+          <div class="exercise-block__label">Context</div>
+          <p>Extract-and-delegate is the workhorse refactoring move: pull a responsibility out of a large class into a focused collaborator. Practice this on a realistic example.</p>
+        </div>
+        <div class="claude-prompt">Here's a UserService class that does too much. Refactor it using extract-and-delegate:
+
+```python
+class UserService:
+    def __init__(self, db, email_client, cache):
+        self.db = db
+        self.email_client = email_client
+        self.cache = cache
+
+    def register_user(self, name, email, password):
+        if len(password) < 8 or not any(c.isupper() for c in password):
+            raise ValueError("Password too weak")
+        if self.db.query("SELECT id FROM users WHERE email = %s", email):
+            raise ValueError("Email taken")
+        hashed = hashlib.sha256(password.encode()).hexdigest()
+        user_id = self.db.execute(
+            "INSERT INTO users (name, email, password_hash) VALUES (%s, %s, %s)",
+            name, email, hashed
+        )
+        self.cache.delete(f"user_count")
+        self.email_client.send(
+            to=email,
+            subject="Welcome!",
+            body=f"Hi {name}, your account is ready."
+        )
+        return user_id
+```
+
+Extract at least three collaborators (e.g., PasswordPolicy, UserRepository, WelcomeNotifier). Show the before and after. Keep the UserService as a thin coordinator. Explain each extraction step and why it's safe without tests.<button class="claude-prompt__copy">Copy</button></div>
+        <div class="exercise-block__look-for">
+          <div class="exercise-block__label">What to Look For</div>
+          <p>Each extracted class should have a single responsibility. The UserService should become a coordinator that delegates. The explanation should note that extract-method and extract-class are behavior-preserving because the logic doesn't change -- only the location.</p>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Estimate</span>
+        <div class="exercise-block__title">Estimate Debt Payoff Time</div>
+        <div class="exercise-block__context">
+          <div class="exercise-block__label">Context</div>
+          <p>Stakeholders want to know "how long will this take?" before approving refactoring work. Practice producing realistic estimates that account for risk and discovery.</p>
+        </div>
+        <div class="claude-prompt">I need to estimate the effort to refactor our notification system. Here are the facts:
+
+- 3 services send notifications: OrderService, UserService, PaymentService
+- Each has its own email/SMS sending logic (copy-pasted with variations)
+- Total: ~2,000 lines of notification code spread across 3 codebases
+- Current problems: inconsistent templates, no retry logic, rate limiting done differently everywhere
+- Goal: Extract a shared NotificationService with unified templates, retries, and rate limiting
+- Team size: 2 engineers, working alongside feature work (not full-time on this)
+- Test coverage on notification paths: ~15%
+
+Produce:
+1. An effort estimate broken into phases with confidence ranges (e.g., "2-4 weeks")
+2. Risk factors that could blow up the estimate
+3. Leading indicators we can track to know if we're on track
+4. A "walking skeleton" milestone -- the smallest end-to-end proof that the approach works
+5. Explicit assumptions the estimate depends on<button class="claude-prompt__copy">Copy</button></div>
+        <div class="exercise-block__look-for">
+          <div class="exercise-block__label">What to Look For</div>
+          <p>Good estimates have ranges, not point values. The plan should front-load the riskiest parts. The walking skeleton should be achievable in the first week. Risk factors should include "discovery of undocumented notification behavior" and "coordination overhead across 3 service teams."</p>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <div class="exercise-block__title">Big-Bang Rewrite vs. Incremental Migration</div>
+        <div class="exercise-block__context">
+          <div class="exercise-block__label">Context</div>
+          <p>Your team is split. Half wants to rewrite the authentication system from scratch (it's "beyond saving"). The other half wants to migrate incrementally. Practice arguing both sides.</p>
+        </div>
+        <div class="claude-prompt">Our authentication system has these characteristics:
+- Written 6 years ago in PHP, company now uses TypeScript
+- Handles login, session management, OAuth, RBAC, and API key auth
+- 25,000 lines, ~20% test coverage
+- 3 security patches applied as hotfixes with no tests
+- Serves 50,000 daily active users
+- Average of 1 auth-related incident per month
+- 2 engineers understand it well; both are considering leaving
+
+Debate both sides:
+
+**Side A: Big-Bang Rewrite in TypeScript**
+- Make the strongest possible case for rewriting
+- Address the risks honestly and propose mitigations
+- Estimate timeline and team size needed
+
+**Side B: Incremental Migration (Strangler Fig)**
+- Make the strongest possible case for incremental migration
+- Show a concrete phase plan
+- Address the "but we'll have two systems" objection
+
+Then give your recommendation with reasoning. What would you actually advise if you were the tech lead?<button class="claude-prompt__copy">Copy</button></div>
+        <div class="exercise-block__discussion">
+          <div class="exercise-block__label">Discussion Points</div>
+          <p>The rewrite case is strongest when the team has deep domain knowledge and the system has clear boundaries. The incremental case is strongest when the system is actively used and poorly understood. The "2 engineers considering leaving" fact is the real urgency -- knowledge transfer matters more than code quality.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">PR Review</span>
+          <div>
+            <h3>PR #847: Refactor payment processing into separate service</h3>
+            <p>Author wants to extract all payment logic from the monolith into a new microservice in one PR.</p>
+          </div>
+        </div>
+
+        <div class="design-review__body">
+          <p><strong>What the PR does:</strong> Moves ~8,000 lines of payment processing code from the monolith into a new <code>payment-service</code> repository. Creates REST endpoints mirroring the old internal method calls. Updates all callers to use HTTP instead of direct function calls. Adds a circuit breaker. No feature flag or gradual rollout.</p>
+
+          <h4>Review Questions</h4>
+          <ul>
+            <li><strong>Blast radius:</strong> What happens when the new service goes down? The monolith had no network boundary -- now every payment operation has a failure mode that didn't exist before. Is there a fallback?</li>
+            <li><strong>Data consistency:</strong> The old code used database transactions spanning payment and order tables. How does the new service handle this? Distributed transactions? Eventual consistency? Neither is mentioned.</li>
+            <li><strong>Rollback plan:</strong> If this breaks in production, what's the rollback? "Revert the PR" means re-merging 8,000 lines and redeploying. That's not a rollback -- that's a second migration.</li>
+            <li><strong>Incremental alternative:</strong> Could this be done with branch-by-abstraction first? Introduce a <code>PaymentGateway</code> interface in the monolith, move callers to use it, then swap the implementation from local to remote.</li>
+            <li><strong>Testing gap:</strong> The PR adds integration tests for the new service but doesn't add characterization tests proving the new endpoints behave identically to the old methods.</li>
+          </ul>
+
+          <p><strong>Verdict:</strong> Request changes. The extraction direction is right, but the approach is too risky for an 8,000-line move with no gradual rollout. Suggest: introduce the interface boundary first, add characterization tests, then migrate callers one by one behind a feature flag.</p>
+        </div>
+
+        <div class="design-review__rubric">
+          <h4>Review Rubric</h4>
+          <ul>
+            <li><strong>Reversibility:</strong> Can this change be undone in under an hour if it fails?</li>
+            <li><strong>Observability:</strong> Will you know immediately if the new code behaves differently?</li>
+            <li><strong>Incremental delivery:</strong> Does the PR ship value before everything is migrated?</li>
+            <li><strong>Data integrity:</strong> Are transactional guarantees preserved or explicitly relaxed?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li>Classify debt before you plan the fix -- intentional vs. accidental and local vs. systemic require different strategies</li>
+        <li>The strangler fig pattern beats big-bang rewrites for any system you don't fully understand</li>
+        <li>Extract method, move field, and rename are safe without tests because they're behavior-preserving by construction</li>
+        <li>Frame refactoring as velocity, incident cost, and onboarding time -- not "code quality"</li>
+        <li>Characterization tests (captured request/response pairs) give you a safety net without understanding internals</li>
+        <li>Every refactoring PR needs a rollback plan that isn't "revert and redeploy 8,000 lines"</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>"Refactoring" by Martin Fowler</strong> -- The definitive catalog of behavior-preserving transformations</li>
+          <li><strong>"Working Effectively with Legacy Code" by Michael Feathers</strong> -- Practical techniques for codebases without tests</li>
+          <li><strong>"Kill It with Fire" by Marianne Bellotti</strong> -- Managing aging computer systems and modernization strategies</li>
+          <li><strong>"Strangler Fig Application" by Martin Fowler (blog)</strong> -- The original description of the pattern</li>
+        </ul>
+      </div>
+
+      <div class="module-nav">
+        <a href="../08-testing/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 8: Testing Strategy and Quality Architecture</span>
+        </a>
+        <a href="../10-system-design/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next</span>
+          <span class="module-nav__title">Module 10: System Design and Scaling Decisions</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Software Design School -- Built for tech leads who ship.</p>
+    </div>
+  </footer>
+
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

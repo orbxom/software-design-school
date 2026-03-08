@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 7: Event-Driven Architecture | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav"><div class="container"><a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a><ul class="site-nav__links"><li><a href="../../index.html#modules">All Modules</a></li></ul></div></nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container content-narrow">
+      <span class="module-hero__number">Module 07</span>
+      <h1 class="module-hero__title">Event-Driven Architecture</h1>
+      <p class="module-hero__question">"When should I use events and async flows vs. direct calls?"</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min</span>
+        <span class="module-hero__meta-item">Prereq: Module 6</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What You Will Be Able To Do</h4>
+        <ul>
+          <li>Distinguish events, commands, and queries and choose the right message type for each interaction</li>
+          <li>Evaluate when event sourcing adds value versus when it becomes an expensive trap</li>
+          <li>Select appropriate delivery guarantees for different parts of your system</li>
+          <li>Design sagas that coordinate distributed transactions without two-phase commit</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Core Concepts</h2>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Events vs. Commands vs. Queries</h3>
+        <div class="concept-card__body">
+          <p>These three message types serve fundamentally different purposes, and conflating them is the root cause of most messaging architecture problems.</p>
+          <p><strong>Events</strong> are facts about something that already happened. They are named in past tense (<code>OrderPlaced</code>, <code>PaymentReceived</code>), are immutable, and have no expectation of a response. The producer does not know or care who consumes them. This is what makes events powerful for decoupling&mdash;and dangerous when you need coordination.</p>
+          <p><strong>Commands</strong> are requests for something to happen. They are named in imperative form (<code>PlaceOrder</code>, <code>ChargePayment</code>), directed at a specific handler, and expect exactly one consumer. A command can be rejected. When you need a specific service to do a specific thing, use a command, not an event.</p>
+          <p><strong>Queries</strong> are requests for information that do not change state. They are synchronous by nature, even if the transport is async. If your "event" is really asking "what is the current inventory count?", you have a query pretending to be an event.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Event Sourcing: When It Helps, When It Traps</h3>
+        <div class="concept-card__body">
+          <p>Event sourcing stores every state change as an immutable event rather than overwriting the current state. Instead of a <code>users</code> table with the latest values, you have an append-only log: <code>UserCreated</code>, <code>EmailChanged</code>, <code>AccountDeactivated</code>.</p>
+          <p><strong>It helps</strong> when you genuinely need a complete audit trail, when you need to reconstruct state at any point in time, or when your domain has complex state transitions that are easier to model as a sequence of events (financial ledgers, supply chain tracking, collaborative editing).</p>
+          <p><strong>It traps you</strong> when you adopt it "just in case" for a CRUD domain. You now need projections to build read models, event versioning strategies when schemas evolve, and snapshot mechanisms when replaying thousands of events becomes slow. The operational complexity is real.</p>
+        </div>
+      </div>
+
+      <pre><code>// Event sourcing: rebuild state from events
+function rebuildAccount(events) {
+  return events.reduce((account, event) => {
+    switch (event.type) {
+      case 'AccountOpened':
+        return { id: event.accountId, balance: 0, status: 'active' };
+      case 'MoneyDeposited':
+        return { ...account, balance: account.balance + event.amount };
+      case 'MoneyWithdrawn':
+        return { ...account, balance: account.balance - event.amount };
+      case 'AccountClosed':
+        return { ...account, status: 'closed' };
+      default:
+        return account;
+    }
+  }, null);
+}
+
+// vs. state-based: just read the row
+// SELECT * FROM accounts WHERE id = ?</code></pre>
+
+      <div class="spectrum-bar">
+        <div class="spectrum-bar__labels">
+          <span>Direct Calls (Tight Coupling)</span>
+          <span>Event-Driven (Loose Coupling)</span>
+        </div>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 15%" title="Internal method calls"></div>
+          <div class="spectrum-bar__marker" style="left: 40%" title="Request/reply over HTTP"></div>
+          <div class="spectrum-bar__marker" style="left: 65%" title="Commands via message broker"></div>
+          <div class="spectrum-bar__marker" style="left: 90%" title="Events with pub/sub"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span>Method calls</span>
+          <span>HTTP req/res</span>
+          <span>Async commands</span>
+          <span>Pub/sub events</span>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Message Brokers and Delivery Guarantees</h3>
+        <div class="concept-card__body">
+          <p>The delivery guarantee you choose shapes your entire error handling strategy:</p>
+          <p><strong>At-most-once:</strong> Fire and forget. Fast, no duplicates, but messages can be lost. Appropriate for metrics, analytics, and anything you can afford to miss occasionally.</p>
+          <p><strong>At-least-once:</strong> The broker retries until acknowledged. No message loss, but consumers <em>will</em> see duplicates. This is the default for most systems (Kafka, SQS, RabbitMQ with acks). Your consumers must be idempotent&mdash;processing the same message twice must produce the same result.</p>
+          <p><strong>Exactly-once:</strong> Each message processed exactly once. Sounds ideal, but it is either impossible in the general case (see the Two Generals Problem) or requires tight coupling between broker and consumer (Kafka transactions within a single Kafka Streams app). Most teams that think they need exactly-once actually need at-least-once with idempotent consumers.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">Idempotency is not optional</p>
+        <p>In any at-least-once system, your consumers <em>will</em> receive duplicate messages. Use idempotency keys, deduplication tables, or naturally idempotent operations (like <code>SET balance = 500</code> instead of <code>SET balance = balance + 100</code>). Design for duplicates from day one, not as a fix later.</p>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">The Saga Pattern</h3>
+        <div class="concept-card__body">
+          <p>Distributed transactions across services cannot use traditional ACID transactions. The saga pattern breaks a long-running business process into a sequence of local transactions, each publishing an event that triggers the next step. If any step fails, compensating transactions undo the previous steps.</p>
+          <p><strong>Choreography sagas</strong> let each service listen for events and react. No central coordinator, but the flow is implicit and hard to trace when it spans many services.</p>
+          <p><strong>Orchestration sagas</strong> use a central orchestrator that sends commands and handles responses. The flow is explicit and easy to monitor, but the orchestrator can become a bottleneck or single point of failure.</p>
+        </div>
+      </div>
+
+      <pre><code>// Orchestration saga: order fulfillment
+class OrderSaga {
+  async execute(order) {
+    try {
+      await this.send('ReserveInventory', { items: order.items });
+      await this.send('ChargePayment', { amount: order.total });
+      await this.send('ScheduleShipment', { address: order.address });
+      await this.send('ConfirmOrder', { orderId: order.id });
+    } catch (error) {
+      // Compensating transactions in reverse order
+      await this.send('CancelShipment', { orderId: order.id });
+      await this.send('RefundPayment', { orderId: order.id });
+      await this.send('ReleaseInventory', { orderId: order.id });
+      await this.send('FailOrder', { orderId: order.id, reason: error });
+    }
+  }
+}</code></pre>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>Direct Calls (Sync)</th>
+            <th>Event-Driven (Async)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Coupling</strong></td>
+            <td>Caller knows the callee. Changes ripple across services.</td>
+            <td>Producer and consumer are decoupled. Services evolve independently.</td>
+          </tr>
+          <tr>
+            <td><strong>Consistency</strong></td>
+            <td>Strong consistency is straightforward. You get an immediate response.</td>
+            <td>Eventual consistency. The system may be temporarily inconsistent after an event is published.</td>
+          </tr>
+          <tr>
+            <td><strong>Debugging</strong></td>
+            <td>Stack traces. Step-through debugging. Linear execution flow.</td>
+            <td>Correlation IDs, distributed tracing, log aggregation. Non-linear flow.</td>
+          </tr>
+          <tr>
+            <td><strong>Failure modes</strong></td>
+            <td>Cascading failures. If downstream is down, upstream fails too.</td>
+            <td>Buffered failures. The broker absorbs spikes, and consumers retry later.</td>
+          </tr>
+          <tr>
+            <td><strong>Scaling</strong></td>
+            <td>Scale everything together or add load balancers per service.</td>
+            <td>Scale consumers independently. Add partitions for throughput.</td>
+          </tr>
+          <tr>
+            <td><strong>Latency</strong></td>
+            <td>Low latency for individual requests. Deterministic response times.</td>
+            <td>Higher end-to-end latency. Nondeterministic completion times.</td>
+          </tr>
+          <tr>
+            <td><strong>Operational cost</strong></td>
+            <td>Simpler infrastructure. Fewer moving parts.</td>
+            <td>Broker management, dead letter queues, monitoring, schema registry.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">The async tax is real</p>
+        <p>Every event-driven system pays an ongoing tax: message serialization formats, schema evolution strategies, dead letter queue monitoring, consumer lag dashboards, idempotency logic in every consumer, and correlation ID propagation for tracing. If your system has three services and moderate traffic, the operational overhead of a message broker may exceed the coupling cost of direct HTTP calls. Event-driven architecture earns its keep at scale&mdash;not in every system.</p>
+      </div>
+
+      <h3>When to Go Event-Driven</h3>
+      <ul>
+        <li><strong>Multiple consumers need the same data</strong> &mdash; an order event consumed by shipping, billing, analytics, and notifications</li>
+        <li><strong>You need temporal decoupling</strong> &mdash; the producer should not block waiting for slow downstream processing</li>
+        <li><strong>Load leveling</strong> &mdash; bursty producers with steady-state consumers (flash sales, batch imports)</li>
+        <li><strong>Cross-team boundaries</strong> &mdash; teams should be able to deploy, scale, and evolve independently</li>
+      </ul>
+
+      <h3>When to Stay Synchronous</h3>
+      <ul>
+        <li><strong>The user is waiting for a response</strong> &mdash; "was my payment accepted?" should not be eventual</li>
+        <li><strong>Strong consistency is required</strong> &mdash; transferring money between accounts in the same service</li>
+        <li><strong>The system is small</strong> &mdash; two or three services with a single team do not need a message broker</li>
+        <li><strong>You cannot invest in observability</strong> &mdash; async without distributed tracing is debugging in the dark</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study: Order Fulfillment Goes Event-Driven</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>The Scenario</h3>
+          <p>ShipFast is an e-commerce platform processing 500 orders per minute through a monolithic order service. When a customer places an order, a single synchronous request chain fires: validate inventory, charge payment, create shipping label, send confirmation email, update analytics. The chain takes 2-4 seconds. When the payment gateway is slow, the entire checkout backs up. When the email service goes down, orders fail entirely&mdash;even though the payment already went through. Black Friday traffic caused a 40-minute outage last year because the analytics database could not keep up with writes, and the synchronous chain blocked on it.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Phase 1: Identify the Seams</h4>
+          <p>The team mapped every step in the order chain and asked: "Does the customer need to wait for this?" Payment validation: yes. Shipping label: no. Email confirmation: no. Analytics: definitely no. This split the chain into a synchronous core (validate, reserve inventory, charge payment) and async side effects (shipping, email, analytics).</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Phase 2: Introduce the Event Backbone</h4>
+          <p>They deployed Kafka with three partitions for the <code>order-events</code> topic, keyed by customer ID to preserve ordering per customer. The order service publishes <code>OrderPlaced</code> after the synchronous core completes. Shipping, email, and analytics services each consume from the same topic with separate consumer groups. The analytics outage no longer blocks checkout. The email service retries from its consumer offset after recovery.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Phase 3: Handle the Hard Parts</h4>
+          <p>Idempotency came first: the shipping service uses the order ID as a deduplication key so a redelivered <code>OrderPlaced</code> event does not create a second shipping label. Dead letter queues catch poison messages (malformed events). A saga orchestrator coordinates the "reserve inventory then charge payment" flow, with a compensating <code>ReleaseInventory</code> command if payment fails. Schema evolution uses Avro with a schema registry so producers can add fields without breaking consumers.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">The Results</h4>
+          <p>Checkout latency dropped from 2-4 seconds to 800ms (synchronous core only). Black Friday handled 3x the previous peak with zero downtime. The email service went down for 20 minutes during a deploy&mdash;no customer impact, emails sent after recovery. The cost: a Kafka cluster to operate, consumer lag monitoring, a schema registry, and idempotency logic in every consumer. The team considers it a worthwhile trade.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Exercise 1: Design an Event Schema</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You are building an event-driven e-commerce system. The order service needs to publish events that shipping, billing, notifications, and analytics services will consume. Each consumer needs different data, but you want a single event rather than separate messages per consumer.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Design the <code>OrderPlaced</code> event schema. Include versioning strategy, required vs. optional fields, and explain how you will evolve the schema when billing needs a new field next quarter.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I'm designing an OrderPlaced event for an e-commerce system. Consumers include: shipping (needs items, weights, address), billing (needs payment method, amounts, tax), notifications (needs customer email, order summary), and analytics (needs timestamps, category breakdowns, customer segment).
+
+Design the event schema with:
+1. An envelope (metadata: event ID, timestamp, version, correlation ID, source)
+2. A payload that serves all consumers without becoming a kitchen-sink object
+3. A versioning strategy (how do we add fields without breaking existing consumers?)
+4. Guidelines for what belongs in the event vs. what consumers should look up themselves
+
+Show the schema in TypeScript. Explain the trade-offs between fat events (all data included) and thin events (just IDs, consumers fetch what they need).</div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Exercise 2: Identify Where Eventual Consistency Is Acceptable</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>A ride-sharing app currently uses synchronous calls for everything: matching riders to drivers, calculating fares, processing payments, updating driver availability, sending push notifications, and computing surge pricing. The team wants to move to event-driven architecture but is unsure which flows can tolerate eventual consistency.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Classify each flow as requiring strong consistency (must stay synchronous) or tolerating eventual consistency (can go async). Justify each decision from the user's perspective.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>A ride-sharing app has these flows. For each, tell me whether it requires strong consistency (synchronous) or can tolerate eventual consistency (event-driven async), and why:
+
+1. Rider requests a ride -> match with nearest driver
+2. Driver accepts ride -> update driver status to "on trip"
+3. Ride completes -> calculate fare
+4. Fare calculated -> charge rider's payment method
+5. Payment processed -> pay driver (minus platform fee)
+6. Ride completes -> send receipt to rider via email
+7. Ride completes -> update driver's trip count and rating
+8. Every 30 seconds -> recalculate surge pricing per zone
+
+For each "eventual consistency is fine" answer, explain the worst case if there is a 5-second delay. For each "needs strong consistency" answer, explain what breaks if it is eventually consistent.</div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Exercise 3: Model a Saga</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>A travel booking platform needs to book a flight, a hotel, and a rental car as a single "trip." Each is managed by a separate service with its own database. If any booking fails, the others must be cancelled. There is no distributed transaction coordinator.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Design an orchestration saga that coordinates the three bookings, handles partial failures gracefully, and provides the user with clear status updates throughout.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Design an orchestration saga for a travel booking platform that must book a flight, hotel, and rental car atomically across three separate services.
+
+Requirements:
+- If any booking fails, compensate (cancel) all successful bookings
+- The user should see real-time status: "Booking flight... Booking hotel... Booking car... Confirmed!"
+- Handle the case where a compensation itself fails (e.g., flight cancellation API is down)
+- Each service has its own database and API
+
+Provide:
+1. The saga orchestrator state machine (states and transitions)
+2. The command and event types for each step
+3. The compensation logic for each step, including retry policy
+4. How to handle the "compensation failure" edge case
+5. TypeScript pseudocode for the orchestrator
+
+Compare this to how a choreography saga would handle the same flow. When would you choose one over the other?</div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">Exercise 4: Event Sourcing vs. State-Based Persistence</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Your team is building a new inventory management system. One faction wants event sourcing ("we'll have a complete audit trail and can replay to debug any discrepancy"). The other wants a traditional state-based approach ("event sourcing is overkill for tracking how many widgets are in a warehouse").</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Argue both sides, then make a recommendation based on the specifics of inventory management.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>My team is debating event sourcing vs. state-based persistence for a new inventory management system. The system tracks stock levels across 50 warehouses, handles ~10,000 stock movements per day, needs an audit trail for compliance, and must support "what was the stock level at date X?" queries.
+
+Argue both sides:
+
+FOR event sourcing:
+- What specific inventory problems does it solve elegantly?
+- How does it handle the audit trail and point-in-time query requirements?
+- What is the event schema for common operations (receive stock, ship, transfer, adjust)?
+
+AGAINST event sourcing:
+- What is the operational complexity cost for a team of 6 engineers?
+- How do you handle event schema evolution when business rules change?
+- What happens when you need to replay 3 years of events for a single warehouse?
+- Can you get audit trails and point-in-time queries without event sourcing?
+
+Then give your recommendation for THIS specific case, with a concrete rationale.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">PR Review</span>
+          <div>
+            <h3>PR #412: Migrate notification service to event-driven</h3>
+            <p>Author wants to replace direct HTTP calls from 5 services to the notification service with an event-based approach using RabbitMQ.</p>
+          </div>
+        </div>
+
+        <p>The proposed change introduces a <code>notification-events</code> exchange in RabbitMQ. Each service publishes a <code>NotificationRequested</code> event when it needs to send a notification. The notification service consumes these events and dispatches emails, SMS, and push notifications.</p>
+
+        <h4>The Good</h4>
+        <ul>
+          <li>Eliminates cascading failures: when the notification service is down, messages queue up instead of causing 500 errors in calling services</li>
+          <li>Enables rate limiting on the consumer side, preventing email provider throttling during traffic spikes</li>
+          <li>Clear event schema with version field and correlation ID</li>
+        </ul>
+
+        <h4>The Concerns</h4>
+        <ul>
+          <li>The <code>NotificationRequested</code> event contains the fully rendered email HTML. This means the producer is responsible for notification templates, which couples the producer to presentation logic. Should the event contain structured data and let the notification service own rendering?</li>
+          <li>No dead letter queue configured. Poison messages will block the queue forever.</li>
+          <li>The event has no deduplication key. If RabbitMQ redelivers after a consumer crash, the user gets the same email twice.</li>
+          <li>Five services now depend on the <code>NotificationRequested</code> schema. Who owns it? What happens when one service needs a new notification type?</li>
+        </ul>
+
+        <div class="design-review__rubric">
+          <h4>Review Checklist for Event-Driven PRs</h4>
+          <ul>
+            <li>Does each event have an idempotency key?</li>
+            <li>Is there a dead letter queue with alerting?</li>
+            <li>Is the event schema versioned with a backward-compatible evolution strategy?</li>
+            <li>Are consumers idempotent (safe to process the same event twice)?</li>
+            <li>Is there a correlation ID for distributed tracing?</li>
+            <li>Who owns the event schema, and how do consumers discover schema changes?</li>
+            <li>What is the retry policy, and what happens after max retries?</li>
+            <li>Is the consumer lag monitored and alerted on?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li>Events are facts about the past, commands are requests for the future, queries ask about the present. Do not conflate them.</li>
+        <li>Event sourcing is a powerful tool for domains with complex state transitions and audit requirements, but it is expensive overkill for most CRUD systems.</li>
+        <li>Exactly-once delivery is a myth in the general case. Design for at-least-once with idempotent consumers.</li>
+        <li>The saga pattern replaces distributed transactions with a sequence of local transactions and compensating actions. Choose orchestration when the flow is complex; choose choreography when services are truly independent.</li>
+        <li>Event-driven architecture trades immediate consistency and simple debugging for independent scalability and resilience. Make that trade deliberately, not by default.</li>
+        <li>Every async system needs: idempotency keys, dead letter queues, correlation IDs, consumer lag monitoring, and a schema evolution strategy. Budget for this from day one.</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>Designing Data-Intensive Applications</strong> by Martin Kleppmann &mdash; Chapters 11-12 on stream processing and the future of data systems</li>
+          <li><strong>Enterprise Integration Patterns</strong> by Hohpe &amp; Woolf &mdash; The foundational catalog of messaging patterns</li>
+          <li><strong>Building Event-Driven Microservices</strong> by Adam Bellemare &mdash; Practical guide to event-driven systems with Kafka</li>
+          <li><strong>Event Sourcing pattern</strong> (Microsoft Azure Architecture Center) &mdash; Concise explanation with diagrams</li>
+          <li><strong>Saga pattern</strong> by Chris Richardson (microservices.io) &mdash; Choreography vs. orchestration with examples</li>
+        </ul>
+      </div>
+
+      <div class="module-nav">
+        <a href="../06-data-modeling/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 6: Data Modeling</span>
+        </a>
+        <a href="../08-testing/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next</span>
+          <span class="module-nav__title">Module 8: Testing Strategy</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer"><div class="container"><p>Software Design School — Built for tech leads who ship.</p></div></footer>
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

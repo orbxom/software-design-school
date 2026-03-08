@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 10: System Design and Scaling Decisions | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav"><div class="container"><a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a><ul class="site-nav__links"><li><a href="../../index.html#modules">All Modules</a></li></ul></div></nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container content-narrow">
+      <span class="module-hero__number">Module 10</span>
+      <h1 class="module-hero__title">System Design and Scaling Decisions</h1>
+      <p class="module-hero__question">"How do I design systems that handle real-world failures?"</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 minutes</span>
+        <span class="module-hero__meta-item">Prereq: Module 9</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What you'll learn</h4>
+        <ul>
+          <li>Choose load balancing, caching, and CDN strategies based on actual traffic patterns</li>
+          <li>Scale databases with read replicas, sharding, and partitioning without over-engineering</li>
+          <li>Apply the CAP theorem to make real architectural trade-offs, not just whiteboard exercises</li>
+          <li>Build observability into your architecture from day one with logging, tracing, and metrics</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Building Blocks of Scalable Systems</h2>
+      <p>System design is not about memorizing architecture diagrams. It is about understanding how components fail and making deliberate choices about which failures you can tolerate. Every scaling decision is a trade-off between complexity, cost, and reliability.</p>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Load Balancing: Distributing the Pain</h3>
+        <div class="concept-card__body">
+          <p>A load balancer sits between clients and your servers, distributing requests across multiple backend instances. The algorithm you choose matters more than most teams realize.</p>
+          <p><strong>Round-robin</strong> works when all requests cost roughly the same. <strong>Least-connections</strong> handles variable request durations better. <strong>Consistent hashing</strong> preserves session affinity and cache locality. The right choice depends on your workload, not a best-practices blog post.</p>
+<pre><code># nginx load balancer with health checks
+upstream api_servers {
+    least_conn;
+    server api-1:8080 max_fails=3 fail_timeout=30s;
+    server api-2:8080 max_fails=3 fail_timeout=30s;
+    server api-3:8080 max_fails=3 fail_timeout=30s;
+}
+
+server {
+    location /api/ {
+        proxy_pass http://api_servers;
+        proxy_next_upstream error timeout http_502;
+        proxy_connect_timeout 5s;
+    }
+}</code></pre>
+          <p>The <code>proxy_next_upstream</code> directive is the key line. When a backend fails, nginx retries on the next server instead of returning a 502 to the user. This is the difference between "the server is down" and "huh, that request was a little slow."</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Caching: The Fastest Code is Code That Doesn't Run</h3>
+        <div class="concept-card__body">
+          <p>Caching is the single most effective scaling technique, but it introduces its own category of bugs. Cache invalidation isn't just hard -- it's where most production incidents in cached systems originate.</p>
+          <p>Think of caching in layers: <strong>browser cache</strong> (cheapest, least controllable), <strong>CDN cache</strong> (great for static assets and read-heavy APIs), <strong>application cache</strong> (Redis/Memcached for computed results), and <strong>database cache</strong> (query result caching, buffer pools).</p>
+<pre><code># Cache-aside pattern in Python
+def get_user_profile(user_id):
+    cache_key = f"user:{user_id}"
+    cached = redis.get(cache_key)
+    if cached:
+        return json.loads(cached)
+
+    profile = db.query("SELECT * FROM users WHERE id = %s", user_id)
+    redis.setex(cache_key, 300, json.dumps(profile))  # TTL: 5 min
+    return profile
+
+def update_user_profile(user_id, data):
+    db.execute("UPDATE users SET ... WHERE id = %s", user_id)
+    redis.delete(f"user:{user_id}")  # Invalidate, don't update</code></pre>
+          <p>Delete on write, don't update the cache. If the cache update fails, you have stale data with no way to detect it. If the delete fails, the next read simply repopulates from the source of truth.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">CDN Strategy: Push vs. Pull</h3>
+        <div class="concept-card__body">
+          <p>A <strong>pull CDN</strong> fetches content on first request and caches it -- simple to set up, works well for most use cases. A <strong>push CDN</strong> requires you to upload content proactively -- better for large files or content you can pre-compute.</p>
+          <p>The real decision is about cache headers. <code>Cache-Control: public, max-age=31536000, immutable</code> for versioned assets (fingerprinted filenames). <code>Cache-Control: public, max-age=0, must-revalidate</code> for HTML pages that reference those assets. Get this wrong and users see stale CSS with new HTML.</p>
+        </div>
+      </div>
+
+      <div class="spectrum-bar">
+        <h4>Caching Aggressiveness</h4>
+        <div class="spectrum-bar__labels">
+          <span>No cache (always fresh)</span>
+          <span>Short TTL (minutes)</span>
+          <span>Long TTL (hours/days)</span>
+        </div>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 60%"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span>High latency, always correct</span>
+          <span>Most systems land here</span>
+          <span>Fast, but stale data risk</span>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">Cache stampede is a real failure mode</p>
+        <p>When a popular cache key expires, hundreds of concurrent requests all miss the cache simultaneously and hit your database. Use techniques like <strong>lock-based repopulation</strong> (only one request rebuilds the cache), <strong>staggered TTLs</strong> (add jitter to expiration), or <strong>background refresh</strong> (repopulate before expiration) to prevent this.</p>
+      </div>
+
+      <h3>Database Scaling: Read Replicas, Sharding, and Partitioning</h3>
+      <p>Most applications are read-heavy. Before you shard, try read replicas. Before you add read replicas, try better indexes. Before you add indexes, try fixing your N+1 queries. Scale the simple things first.</p>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Read Replicas</h3>
+        <div class="concept-card__body">
+          <p>Route reads to replicas, writes to the primary. This works until you need strong consistency -- a user updates their profile and immediately sees stale data because their read hit a replica that hasn't caught up yet. The fix is <strong>read-your-writes consistency</strong>: route reads to the primary for a short window after a write.</p>
+<pre><code># Routing reads after writes
+class DatabaseRouter:
+    def __init__(self, primary, replica, sticky_window=5):
+        self.primary = primary
+        self.replica = replica
+        self.sticky_window = sticky_window
+        self.last_write = {}
+
+    def get_connection(self, user_id, is_write=False):
+        if is_write:
+            self.last_write[user_id] = time.time()
+            return self.primary
+
+        last = self.last_write.get(user_id, 0)
+        if time.time() - last < self.sticky_window:
+            return self.primary  # Read from primary after recent write
+        return self.replica</code></pre>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Sharding</h3>
+        <div class="concept-card__body">
+          <p>Sharding splits data across multiple database instances. It solves write scaling but introduces cross-shard queries, resharding complexity, and operational overhead. Do not shard unless you have exhausted vertical scaling, read replicas, and caching.</p>
+          <p>Choose your shard key carefully. A good shard key distributes data evenly and groups related queries on the same shard. User ID works for user-scoped data. Timestamp is terrible -- all recent writes hit the same shard.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">CAP Theorem in Practice</h3>
+        <div class="concept-card__body">
+          <p>The CAP theorem says a distributed system can provide at most two of three guarantees: <strong>Consistency</strong>, <strong>Availability</strong>, and <strong>Partition tolerance</strong>. Since network partitions are inevitable, you are really choosing between CP (consistent but may reject requests) and AP (always available but may serve stale data).</p>
+          <p>In practice, this isn't a global choice -- it's per-feature. Your payment system should be CP (reject the transaction rather than double-charge). Your social media feed can be AP (showing a post 5 seconds late is fine). Most real systems mix both.</p>
+        </div>
+      </div>
+
+      <h3>Observability as Architecture</h3>
+      <p>Observability is not something you bolt on after launch. If you cannot observe a system, you cannot operate it, and if you cannot operate it, your architecture is irrelevant when something breaks at 3 AM.</p>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">The Three Pillars</h3>
+        <div class="concept-card__body">
+          <p><strong>Logs</strong> tell you what happened. <strong>Metrics</strong> tell you how the system is behaving in aggregate. <strong>Traces</strong> tell you why a specific request was slow. You need all three because each answers different questions during an incident.</p>
+<pre><code># Structured logging with correlation IDs
+import structlog
+
+logger = structlog.get_logger()
+
+def process_order(order_id, request_id):
+    log = logger.bind(order_id=order_id, request_id=request_id)
+    log.info("order.processing_started")
+
+    try:
+        result = payment_service.charge(order_id)
+        log.info("order.payment_completed", amount=result.amount)
+    except PaymentError as e:
+        log.error("order.payment_failed", error=str(e))
+        raise</code></pre>
+          <p>The <code>request_id</code> is what lets you trace a single request across multiple services. Without it, you are searching through millions of log lines with timestamps and hope.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">The RED and USE methods</p>
+        <p>For services, track <strong>RED</strong>: Rate (requests/sec), Errors (error rate), Duration (latency percentiles). For resources (CPU, memory, disk), track <strong>USE</strong>: Utilization, Saturation, Errors. These two frameworks cover 90% of what you need to monitor.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+      <p>Every scaling decision introduces new failure modes. The table below captures the trade-offs you actually face in production, not the ones that show up in system design interviews.</p>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Strategy</th>
+            <th>What you gain</th>
+            <th>What you pay</th>
+            <th>When it breaks</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Read replicas</strong></td>
+            <td>Read throughput scales linearly</td>
+            <td>Replication lag, eventual consistency</td>
+            <td>User updates profile, sees old data on next page load</td>
+          </tr>
+          <tr>
+            <td><strong>Application cache (Redis)</strong></td>
+            <td>Dramatic latency reduction</td>
+            <td>Stale data, cache stampedes, extra infrastructure</td>
+            <td>Cache node fails, database gets 100x sudden load</td>
+          </tr>
+          <tr>
+            <td><strong>Sharding</strong></td>
+            <td>Write throughput scales horizontally</td>
+            <td>Cross-shard queries, resharding pain, operational complexity</td>
+            <td>Feature requires data from multiple shards (analytics, search)</td>
+          </tr>
+          <tr>
+            <td><strong>Microservices</strong></td>
+            <td>Independent deployment, team autonomy</td>
+            <td>Network latency, distributed transactions, debugging difficulty</td>
+            <td>A downstream service is slow and cascades failures upstream</td>
+          </tr>
+          <tr>
+            <td><strong>CDN</strong></td>
+            <td>Global latency reduction, origin offload</td>
+            <td>Cache invalidation delay, purge complexity</td>
+            <td>Deploy new code but CDN serves old assets for hours</td>
+          </tr>
+          <tr>
+            <td><strong>Horizontal scaling</strong></td>
+            <td>Capacity grows by adding nodes</td>
+            <td>Stateless requirement, coordination overhead</td>
+            <td>Session state or local file storage breaks on new instances</td>
+          </tr>
+          <tr>
+            <td><strong>Vertical scaling</strong></td>
+            <td>Zero code changes, instant capacity</td>
+            <td>Hardware ceiling, single point of failure</td>
+            <td>You hit the largest available instance and still need more</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">The cascade failure trap</p>
+        <p>Adding caching to handle load is common. But cache becomes a dependency. When cache fails, your database receives the full uncached load -- which is now far higher than when you originally needed caching, because your user base grew behind the cache. Always load-test your system <strong>without</strong> cache to know your true baseline. Use circuit breakers and graceful degradation so a cache failure doesn't become a total outage.</p>
+      </div>
+
+      <h3>Horizontal vs. Vertical Scaling: The Real Decision</h3>
+      <p>The debate is not "which is better" -- it is "which do you need right now." Vertical scaling (bigger machines) is simpler and should be your first move. Horizontal scaling (more machines) is necessary when you hit hardware limits or need redundancy, but it requires your application to be stateless.</p>
+      <p>The hidden cost of horizontal scaling is coordination. Distributed locks, cache invalidation, session management, background job deduplication -- all of these are trivial with one server and complex with ten. Scale horizontally when you must, not because it sounds impressive on a conference talk.</p>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study: Real-Time Analytics Under 10x Traffic Spikes</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>The Scenario</h3>
+          <p>Your team builds a real-time analytics dashboard for a sports streaming platform. During regular hours, you handle 5,000 events per second. During major games, traffic spikes to 50,000+ events per second within minutes. The dashboard must show live viewer counts, engagement metrics, and ad performance with no more than 10 seconds of delay. The current system uses a single PostgreSQL database and a monolithic Node.js backend. It buckles at 15,000 events/sec.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 1: Buffer the Spike</h4>
+          <p>Put a message queue (Kafka) between the event ingestion API and the processing layer. The API servers accept events and write them to Kafka topics. This decouples the rate at which you receive events from the rate at which you process them. During spikes, Kafka absorbs the burst while consumers process at a sustainable rate.</p>
+<pre><code># Kafka consumer with batch processing
+from confluent_kafka import Consumer
+
+consumer = Consumer({
+    'bootstrap.servers': 'kafka:9092',
+    'group.id': 'analytics-processor',
+    'auto.offset.reset': 'latest',
+    'enable.auto.commit': False,
+    'max.poll.interval.ms': 300000,
+})
+consumer.subscribe(['raw-events'])
+
+while True:
+    messages = consumer.consume(num_messages=500, timeout=1.0)
+    if messages:
+        batch = [json.loads(m.value()) for m in messages if not m.error()]
+        aggregate_and_store(batch)
+        consumer.commit()</code></pre>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 2: Pre-aggregate, Don't Query Raw Data</h4>
+          <p>Instead of querying raw events on every dashboard load, pre-aggregate metrics into time-bucketed summaries. Maintain counters in Redis for the current minute, then flush completed minutes to a time-series store (TimescaleDB or ClickHouse). The dashboard reads from pre-computed rollups, not raw event tables.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 3: Scale the Ingestion Layer Independently</h4>
+          <p>The ingestion API is stateless -- it validates the event and writes to Kafka. Auto-scale this layer based on request rate. The processing consumers scale independently based on Kafka consumer group lag. The dashboard API is read-only and scales based on active WebSocket connections. Three independent scaling dimensions, each tuned to its own bottleneck.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 4: Design for Degradation</h4>
+          <p>When the system is under extreme load, the dashboard can show data that is 30 seconds stale instead of 10. This is acceptable -- users will not notice. Implement a backpressure signal: when consumer lag exceeds a threshold, switch the dashboard to polling mode instead of real-time push. The system stays up, the data is slightly delayed, and nobody pages you at 2 AM.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+      <p>Use these prompts with Claude to practice system design thinking. Each exercise focuses on a different aspect of designing for scale and failure.</p>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Design a System from Requirements</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>System design starts with understanding constraints, not drawing boxes. This exercise forces you to work from real requirements to architecture.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Use the Claude prompt below to design a URL shortener that handles 100M URLs and 10,000 redirects/second. Focus on the data model, caching strategy, and failure modes.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I need to design a URL shortener service with these requirements:
+- Store up to 100 million shortened URLs
+- Handle 10,000 redirect lookups per second
+- 99.9% uptime SLA
+- Short codes should be 7 characters, base62 encoded
+
+Help me design this system. For each component, explain:
+1. Why this component exists (what problem it solves)
+2. What happens when it fails
+3. One alternative I could have chosen and why I didn't
+
+Start with the data model and work outward. Don't give me a generic architecture diagram -- give me the specific decisions and their trade-offs.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <p>The response should discuss cache-first reads (most URLs are read far more than written), how to handle hash collisions, whether you need a distributed ID generator, and what happens when your cache node goes down.</p>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Identify Single Points of Failure</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Production outages almost always trace back to a single point of failure that nobody thought about. This exercise trains you to find them before they find you.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Use Claude to audit a typical web application architecture for single points of failure.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Here is our current production architecture:
+- 1 nginx load balancer
+- 3 Node.js API servers (stateless)
+- 1 PostgreSQL primary database
+- 1 Redis instance for sessions and caching
+- 1 Elasticsearch instance for search
+- Cron jobs run on API server #1
+- File uploads stored on local disk of API server #2
+- SSL certificates managed manually on the load balancer
+
+Identify every single point of failure in this architecture. For each one:
+1. What breaks when it goes down
+2. How likely is this failure (daily/monthly/yearly)
+3. The simplest fix (not the ideal fix -- the one I can ship this week)
+4. The proper fix (for when I have time and budget)
+
+Rank them by blast radius times likelihood.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <p>It should catch: single load balancer, single database, local file storage, cron job tied to a specific server, manual SSL management, single Redis, single Elasticsearch. The ranking should put the database and load balancer at the top.</p>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Plan a Caching Strategy</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Caching is easy to add and hard to get right. This exercise walks through the decisions that make or break a caching layer.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Design a multi-layer caching strategy for an e-commerce product catalog with 500K products, personalized pricing, and inventory that changes in real time.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I'm building the caching strategy for an e-commerce product catalog:
+- 500,000 products, 50 categories
+- Product details change rarely (weekly)
+- Prices are personalized per customer tier (4 tiers)
+- Inventory levels change constantly (real-time)
+- Category listing pages are the most trafficked
+- Product detail pages have long-tail distribution
+
+Design a multi-layer caching strategy that answers:
+1. What gets cached at each layer (CDN, application, database)?
+2. What are the cache keys? (Show exact key patterns)
+3. What are the TTLs and why?
+4. How does each type of data get invalidated?
+5. What is the fallback when cache is cold or unavailable?
+
+Include code examples for the cache-aside pattern with the invalidation logic. Specifically address how personalized pricing interacts with CDN caching.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <p>The response should separate concerns: static product data cached aggressively, personalized prices cached per-tier (not per-user), inventory never cached or cached with sub-second TTL. It should flag that personalized data cannot go on a CDN without edge computing or API-based personalization.</p>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">Horizontal vs. Vertical Scaling</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>The "just scale horizontally" instinct leads to premature complexity. This exercise forces you to argue both sides honestly.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Use Claude to debate the scaling approach for a real scenario where the answer is not obvious.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>We have a financial reporting system that:
+- Processes 2 million transactions per day
+- Generates complex aggregate reports (joins across 8 tables)
+- Currently runs on a single 16-core, 64GB RAM PostgreSQL server
+- Query performance is degrading as data grows (now at 500M rows)
+- We have a team of 4 engineers
+- Budget is moderate (cloud, not unlimited)
+
+Argue BOTH sides:
+
+SIDE A: We should scale vertically (bigger database server)
+- What specific instance would you recommend and why?
+- How long will this buy us?
+- What are the risks?
+
+SIDE B: We should scale horizontally (read replicas, sharding, or CQRS)
+- Which horizontal strategy fits this workload?
+- What is the migration plan?
+- What new failure modes does this introduce?
+
+Then give me YOUR recommendation with a specific 6-month plan, considering our team size and budget. Include the decision criteria that would change your recommendation.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <p>A good response will likely recommend vertical scaling first (quick win) combined with read replicas for reporting queries, with a CQRS migration as a longer-term plan. It should acknowledge that a 4-person team cannot operate a sharded database cluster.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">Architecture Review</span>
+          <div>
+            <strong>PR #847: Add Redis caching to user profile endpoints</strong>
+            <p>Author wants to add Redis caching to reduce database load on high-traffic profile pages. Review the approach.</p>
+          </div>
+        </div>
+
+<pre><code>class UserProfileService:
+    def __init__(self, db, redis_client):
+        self.db = db
+        self.cache = redis_client
+        self.CACHE_TTL = 3600  # 1 hour
+
+    def get_profile(self, user_id):
+        cached = self.cache.get(f"profile:{user_id}")
+        if cached:
+            return json.loads(cached)
+
+        profile = self.db.query("SELECT * FROM users WHERE id = %s", user_id)
+        self.cache.set(f"profile:{user_id}", json.dumps(profile), ex=self.CACHE_TTL)
+        return profile
+
+    def update_profile(self, user_id, data):
+        self.db.execute("UPDATE users SET ... WHERE id = %s", data, user_id)
+        updated = self.db.query("SELECT * FROM users WHERE id = %s", user_id)
+        self.cache.set(f"profile:{user_id}", json.dumps(updated), ex=self.CACHE_TTL)
+
+    def get_follower_count(self, user_id):
+        cached = self.cache.get(f"followers:{user_id}")
+        if cached:
+            return int(cached)
+
+        count = self.db.query("SELECT COUNT(*) FROM follows WHERE target_id = %s", user_id)
+        self.cache.set(f"followers:{user_id}", count)  # No TTL
+        return count</code></pre>
+
+        <div class="design-review__rubric">
+          <h4>Review Checklist</h4>
+          <ul>
+            <li><strong>update_profile writes to cache instead of deleting.</strong> If the SET to Redis fails after the DB write succeeds, the cache holds stale data indefinitely (until TTL). Invalidate (delete) instead of update -- the next read will repopulate from the database.</li>
+            <li><strong>get_follower_count has no TTL.</strong> If someone unfollows a user, the cached count never updates unless explicitly invalidated. Every cached value needs a TTL as a safety net, even if you also invalidate on writes.</li>
+            <li><strong>No error handling for Redis failures.</strong> If Redis is down, every request throws an exception instead of falling back to the database. Cache should be a performance optimization, not a hard dependency. Wrap cache calls in try/except and fall through to the database.</li>
+            <li><strong>No consideration of thundering herd.</strong> When a popular user's cache expires, hundreds of concurrent requests will all miss and hit the database simultaneously. Consider a lock-based cache repopulation or staggered TTLs.</li>
+            <li><strong>JSON serialization of full profile.</strong> If the profile contains large fields (bio, avatar URLs, preferences), you are storing and parsing large JSON blobs for every request. Consider caching only the fields the endpoint actually returns.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li><strong>Scale the simple things first.</strong> Fix N+1 queries, add indexes, and optimize your schema before adding infrastructure. The cheapest server to operate is the one you don't need.</li>
+        <li><strong>Every cache is a liability.</strong> Caching improves performance but adds a new failure mode. Always plan for cache unavailability and test your system without it.</li>
+        <li><strong>CAP is a per-feature decision.</strong> Your payment system and your social feed have different consistency requirements. Design each subsystem for its actual needs, not a blanket policy.</li>
+        <li><strong>Observability is not optional.</strong> If you cannot measure it, you cannot scale it. Build logging, metrics, and tracing into your architecture from day one, not as an afterthought.</li>
+        <li><strong>Horizontal scaling has hidden costs.</strong> Distributed systems require distributed thinking -- locks, consensus, idempotency, and coordination. Scale vertically first and horizontally when you must.</li>
+        <li><strong>Design for degradation, not perfection.</strong> The best systems degrade gracefully under load. Slightly stale data or reduced features during a spike is always better than a total outage.</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>Designing Data-Intensive Applications</strong> by Martin Kleppmann -- the definitive reference for distributed systems trade-offs</li>
+          <li><strong>The Google SRE Book</strong> -- practical operational patterns for systems at scale</li>
+          <li><strong>Release It!</strong> by Michael Nygard -- stability patterns and antipatterns from real production systems</li>
+          <li><strong>Database Internals</strong> by Alex Petrov -- understand how storage engines work before you try to scale them</li>
+        </ul>
+      </div>
+
+      <div class="module-nav">
+        <a href="../09-refactoring/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 9: Strategic Refactoring</span>
+        </a>
+        <a href="../../index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Course Home</span>
+          <span class="module-nav__title">Back to All Modules</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer"><div class="container"><p>Software Design School — Built for tech leads who ship.</p></div></footer>
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

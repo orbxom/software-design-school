@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 4: API Design for Long-Lived Systems | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="container">
+      <a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a>
+      <ul class="site-nav__links">
+        <li><a href="../../index.html#modules">All Modules</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container">
+      <span class="module-hero__number">Module 04</span>
+      <h1 class="module-hero__title">API Design for Long-Lived Systems</h1>
+      <p class="module-hero__question">"How do I design APIs that are hard to misuse and easy to evolve?"</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min</span>
+        <span class="module-hero__meta-item">Prereq: Module 3</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What You'll Be Able To Do</h4>
+        <ul>
+          <li>Choose between REST, GraphQL, and gRPC based on your system's actual constraints</li>
+          <li>Design versioning strategies that let you evolve APIs without breaking clients</li>
+          <li>Build error responses and response envelopes that make debugging straightforward</li>
+          <li>Apply idempotency patterns so that retries never cause duplicate side effects</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Core Concepts</h2>
+
+      <p>An API is a contract. Unlike internal code, once an API has external consumers, every change is a negotiation. The best APIs aren't the cleverest ones -- they're the ones that are hardest to misuse and cheapest to evolve.</p>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">REST: Resource-Oriented by Default</h3>
+        <div class="concept-card__body">
+          <p>REST maps operations to HTTP verbs on resources. It works well when your domain maps cleanly to CRUD operations, your consumers are diverse (browsers, mobile, third parties), and you want cacheability built into the protocol.</p>
+          <p>The key discipline is resource modeling. If you find yourself creating endpoints like <code>POST /api/doTransfer</code>, you're writing RPC with extra steps. A well-designed REST API would model this as <code>POST /api/transfers</code> -- the action becomes a noun.</p>
+<pre><code>// Good: resources with clear semantics
+GET    /orders/{id}          // fetch one order
+GET    /orders?status=open   // filter orders
+POST   /orders               // create an order
+PATCH  /orders/{id}          // partial update
+DELETE /orders/{id}          // cancel/archive
+
+// Bad: verbs masquerading as endpoints
+POST   /getOrder
+POST   /createOrder
+POST   /updateOrderStatus</code></pre>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">GraphQL: Client-Driven Queries</h3>
+        <div class="concept-card__body">
+          <p>GraphQL lets clients ask for exactly the data they need in a single request. It shines when you have multiple client types with wildly different data needs -- a mobile app showing a summary card vs. a web dashboard showing full detail.</p>
+          <p>The trade-off is complexity. You need to handle query depth limits, N+1 problems via dataloaders, rate limiting by query cost, and caching becomes your problem instead of HTTP's. GraphQL is powerful, but it shifts complexity from the client to the server.</p>
+<pre><code># One request, exactly the data needed
+query OrderSummary($id: ID!) {
+  order(id: $id) {
+    id
+    status
+    total
+    items { name, quantity }
+    customer { name }
+  }
+}</code></pre>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">gRPC: Performance-First Internal APIs</h3>
+        <div class="concept-card__body">
+          <p>gRPC uses Protocol Buffers for binary serialization and HTTP/2 for transport. It gives you strong typing, code generation, and streaming -- all things that matter for internal service-to-service communication where you control both ends.</p>
+          <p>gRPC is a poor fit for browser clients (requires a proxy), public APIs (Protobuf isn't human-readable), and teams that don't want to manage <code>.proto</code> files. But for high-throughput internal services, it's hard to beat.</p>
+        </div>
+      </div>
+
+      <div class="spectrum-bar">
+        <h4>API Style Spectrum: Flexibility vs. Performance</h4>
+        <div class="spectrum-bar__labels">
+          <span>REST (Flexible, Cacheable)</span>
+          <span>GraphQL (Client-Optimized)</span>
+          <span>gRPC (Fast, Typed)</span>
+        </div>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 15%"></div>
+          <div class="spectrum-bar__marker" style="left: 50%"></div>
+          <div class="spectrum-bar__marker" style="left: 85%"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span>Human-readable</span>
+          <span></span>
+          <span>Machine-optimized</span>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Versioning: Planning for Change</h3>
+        <div class="concept-card__body">
+          <p>APIs change. The question is how you communicate those changes. There are three main strategies, each with different trade-off profiles:</p>
+          <p><strong>URL versioning</strong> (<code>/v2/orders</code>) is explicit and easy to route, but duplicates entire API surfaces. <strong>Header versioning</strong> (<code>Accept: application/vnd.api+json;version=2</code>) keeps URLs clean but is harder to test casually. <strong>Additive-only changes</strong> avoid versioning entirely by never removing or renaming fields -- only adding new ones.</p>
+          <p>In practice, additive-only changes cover 80% of evolution needs. Reserve URL versioning for genuine breaking changes, and invest in deprecation notices and sunset headers instead of maintaining parallel versions.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Error Handling and Response Envelopes</h3>
+        <div class="concept-card__body">
+          <p>Your error responses will be read more than your docs. A good error response tells the consumer what went wrong, where it went wrong, and what to do about it.</p>
+<pre><code>// A useful error response
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Order could not be created",
+    "details": [
+      {
+        "field": "items[0].quantity",
+        "reason": "must be between 1 and 100",
+        "value": 0
+      }
+    ],
+    "request_id": "req_abc123",
+    "docs": "https://api.example.com/docs/errors#VALIDATION_FAILED"
+  }
+}</code></pre>
+          <p>Use HTTP status codes correctly: 400 for client errors you can fix, 401/403 for auth, 404 for missing resources, 409 for conflicts, 422 for valid JSON that violates business rules, and 5xx only for server-side failures. Avoid 200-wrapping errors -- it breaks every HTTP tool ever built.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Idempotency: Safe Retries</h3>
+        <div class="concept-card__body">
+          <p>Networks fail. Clients retry. If a <code>POST /payments</code> request times out, did the payment go through? Without idempotency, the client has no safe way to retry.</p>
+          <p>The standard pattern: the client sends an <code>Idempotency-Key</code> header. The server stores the result keyed by that value. On retry, the server returns the stored result instead of processing again.</p>
+<pre><code>// Client sends:
+POST /payments HTTP/1.1
+Idempotency-Key: pay_8f3a2b1c
+Content-Type: application/json
+
+{"amount": 5000, "currency": "USD", "to": "acct_456"}
+
+// Server stores result keyed by "pay_8f3a2b1c"
+// On retry with same key, returns stored result
+// (201 on first call, 200 on replay)</code></pre>
+          <p>GET, PUT, and DELETE are naturally idempotent by HTTP semantics. POST and PATCH are the ones you need to protect. Design your idempotency keys to cover the operation's blast radius -- a payment needs an idempotency key, but adding an item to a cart probably doesn't.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">The Pit of Success</p>
+        <p>The best APIs make correct usage the path of least resistance. If consumers keep making the same mistake, the API is wrong -- not the consumers. Design for the developer who's reading your API at 11 PM during an incident, not the one leisurely browsing your docs.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+
+      <p>Choosing an API style isn't a religious decision -- it's an engineering one. Here's how the options compare across dimensions that actually matter.</p>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>REST</th>
+            <th>GraphQL</th>
+            <th>gRPC</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Client diversity</strong></td>
+            <td>Excellent -- works everywhere, including curl</td>
+            <td>Good -- requires client library for best experience</td>
+            <td>Limited -- needs proxy for browsers</td>
+          </tr>
+          <tr>
+            <td><strong>Caching</strong></td>
+            <td>Built into HTTP (ETags, Cache-Control)</td>
+            <td>You build it yourself (persisted queries, CDN workarounds)</td>
+            <td>No HTTP caching; app-level only</td>
+          </tr>
+          <tr>
+            <td><strong>Over-/under-fetching</strong></td>
+            <td>Common problem -- leads to /orders?expand=items,customer</td>
+            <td>Solved by design -- clients specify exact shape</td>
+            <td>Solved by protocol -- message types are explicit</td>
+          </tr>
+          <tr>
+            <td><strong>Discoverability</strong></td>
+            <td>OpenAPI/Swagger for documentation</td>
+            <td>Built-in introspection and schema</td>
+            <td>.proto files are the contract</td>
+          </tr>
+          <tr>
+            <td><strong>Versioning difficulty</strong></td>
+            <td>URL or header versioning; can be heavy</td>
+            <td>Schema evolution with @deprecated directives</td>
+            <td>Protobuf has built-in field-level compatibility rules</td>
+          </tr>
+          <tr>
+            <td><strong>Error handling</strong></td>
+            <td>HTTP status codes + JSON body</td>
+            <td>Always 200; errors in response body</td>
+            <td>Status codes with structured error details</td>
+          </tr>
+          <tr>
+            <td><strong>Best fit</strong></td>
+            <td>Public APIs, CRUD-heavy domains, broad client support</td>
+            <td>Multi-client apps with diverse data needs</td>
+            <td>Internal microservice communication, streaming</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">The "Just Use GraphQL" Trap</p>
+        <p>GraphQL solves real problems for teams with multiple client types fetching different data shapes. But if you have one web frontend and one mobile app hitting the same API, a well-designed REST API with field selection (<code>?fields=id,name,status</code>) is simpler to operate, easier to cache, and faster to debug. Don't adopt GraphQL's operational complexity for problems you don't have.</p>
+      </div>
+
+      <h3>Versioning Strategies Compared</h3>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Strategy</th>
+            <th>When It Works</th>
+            <th>When It Hurts</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>URL versioning</strong> (<code>/v2/</code>)</td>
+            <td>Breaking changes to core resources; public APIs with long support windows</td>
+            <td>Maintaining parallel versions is expensive; consumers pin to old versions forever</td>
+          </tr>
+          <tr>
+            <td><strong>Header versioning</strong></td>
+            <td>When URL cleanliness matters; when you want to A/B test API changes</td>
+            <td>Hard to discover; hard to link to; tooling support varies</td>
+          </tr>
+          <tr>
+            <td><strong>Additive-only</strong></td>
+            <td>Most day-to-day evolution; adding fields, endpoints, optional parameters</td>
+            <td>Can't rename or remove fields; responses grow over time</td>
+          </tr>
+          <tr>
+            <td><strong>Sunset headers</strong></td>
+            <td>Signaling upcoming deprecation; giving consumers migration timelines</td>
+            <td>Only works if consumers actually read headers (add monitoring)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study: ShopFlow's Multi-Client API</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>The Scenario</h3>
+          <p>ShopFlow is an e-commerce platform. Their API serves three very different clients: a React web app (full product catalogs, admin dashboards), a React Native mobile app (streamlined checkout, push notification triggers), and partner integrations (inventory sync, order webhooks). They started with a single REST API. Now every client team is complaining -- the mobile team about over-fetching, the partner team about breaking changes, and the web team about needing too many requests for one page load.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Approach 1: One GraphQL API to Rule Them All</h4>
+          <p>The mobile team pushes for GraphQL. Each client can query exactly what it needs. The web app can fetch a product page in one request. The mobile app gets just the checkout fields. Problem solved?</p>
+          <p>Not quite. Partner integrations need stable contracts and webhook delivery -- GraphQL subscriptions aren't a substitute for outbound webhooks. Partners also need API keys, rate limiting per field cost, and deprecation timelines -- all harder in GraphQL. The team would need to build a query cost analyzer, a persisted query layer, and solve caching at the application level. That's three months of infrastructure work before they ship a single feature.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Approach 2: API Gateway with Mixed Protocols</h4>
+          <p>ShopFlow instead builds a layered architecture: internal services communicate via gRPC (fast, typed, streaming for real-time inventory). The web and mobile apps get a BFF (Backend for Frontend) that aggregates gRPC calls into tailored REST endpoints. Partners get a versioned public REST API (<code>/v1/</code>) with OpenAPI docs and webhook subscriptions.</p>
+          <p>The BFF pattern solves the over-fetching problem without GraphQL's complexity. Each client gets an API shaped to its needs. The mobile BFF returns lean payloads. The web BFF returns rich ones. Partners get a stable, versioned contract.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">What They Actually Shipped</h4>
+          <p>ShopFlow chose Approach 2 with a pragmatic twist: they built the partner API first (it had the tightest stability requirements), then extracted the BFF pattern from their existing REST API. Internal gRPC came last, only for services with proven performance needs (inventory sync, price calculation). They used additive-only changes for 90% of evolution, reserving URL versioning for the annual partner API update.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">The BFF Pattern</p>
+        <p>Backend for Frontend (BFF) gives each client type its own API layer, purpose-built for that client's access patterns. This adds a deployment unit but eliminates the "one API to serve them all" problem. Each BFF is small, owned by the client team, and can evolve independently. The internal services behind it stay stable.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+      <p>Open Claude Code and work through these exercises. Each one practices a different aspect of API design decision-making.</p>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Design a Booking System API</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You're designing the API for a hotel booking system. It needs to handle room search, reservation creation, payment processing, and cancellation. Guests, hotel staff, and partner travel agencies all use the API.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Design the complete resource model and endpoint structure. Pay attention to idempotency for payment-related operations and how you'd handle the two-phase booking flow (hold a room, then confirm with payment).</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Design a REST API for a hotel booking system. The API serves three client types: a guest-facing web/mobile app, a hotel staff dashboard, and partner travel agency integrations.
+
+Requirements:
+- Room search with availability checking (date range, guest count, room type)
+- Two-phase booking: hold a room (10-min expiry), then confirm with payment
+- Payment processing with idempotency (network retries must be safe)
+- Cancellation with refund rules (full refund > 24h, partial < 24h, none < 2h)
+- Partner agencies need stable, versioned endpoints
+
+For each endpoint, specify:
+1. HTTP method and path
+2. Key request/response fields
+3. Idempotency strategy (if applicable)
+4. Which client types use it
+
+Also design the error responses for: room no longer available during confirmation, expired hold, duplicate payment attempt, and cancellation outside refund window.</div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Breaking-Change Risk Assessment</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You've inherited an API that's been running in production for two years. The team wants to "clean it up" before onboarding new partner integrations. You need to assess which changes are safe and which would break existing consumers.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Evaluate each proposed change for backward compatibility. Propose migration strategies for the breaking ones.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Review this list of proposed API changes for backward compatibility risks. For each change, classify it as: SAFE (non-breaking), RISKY (potentially breaking), or BREAKING (definitely breaks clients). For RISKY and BREAKING changes, propose a migration strategy.
+
+Proposed changes to our e-commerce API:
+
+1. Rename field "qty" to "quantity" in order items
+2. Add optional "gift_message" field to order creation
+3. Change order status from string ("pending") to object ({"code": "pending", "since": "2024-01-15T..."})
+4. Remove the deprecated /v1/products/search endpoint (replaced by /v2/products/search 8 months ago)
+5. Change error format from {"error": "string message"} to {"error": {"code": "...", "message": "...", "details": [...]}}
+6. Add required "currency" field to payment creation (currently defaults to USD)
+7. Change pagination from offset-based (?page=2&per_page=20) to cursor-based (?cursor=abc123&limit=20)
+8. Add rate limiting headers (X-RateLimit-Remaining, X-RateLimit-Reset)
+9. Change PUT /orders/{id} to only accept PATCH semantics (partial updates)
+10. Add a new "fulfillment" sub-resource: GET /orders/{id}/fulfillment
+
+For each breaking change, provide:
+- Impact assessment (which consumers break and how)
+- Migration timeline recommendation
+- Specific implementation strategy (sunset headers, dual-write period, etc.)</div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">REST vs. GraphQL: The Real Decision</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Your team is building a new product analytics platform. The frontend is a complex dashboard with 15+ widget types, each showing different data slices. There's also a simple mobile app for push notification summaries and a planned public API for enterprise customers. The team is split on REST vs. GraphQL.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Have Claude argue both sides, then synthesize a recommendation that accounts for your specific constraints.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I need to decide between REST and GraphQL for a new analytics platform. Help me think through both sides.
+
+System context:
+- Complex dashboard with 15+ widget types, each needing different data combinations
+- Widgets include: time series charts, top-N tables, funnel visualizations, cohort analysis, real-time counters
+- Simple mobile app showing daily summary + push notification triggers
+- Planned public API for enterprise customers (6-month timeline)
+- Team of 8 engineers, 2 have GraphQL experience
+- Current infrastructure: Node.js services, PostgreSQL, Redis, deployed on AWS
+- Dashboard pages currently require 6-12 REST calls to render
+
+First, argue the strongest case FOR GraphQL given this specific situation.
+Then, argue the strongest case FOR REST (with BFF pattern) given this specific situation.
+Finally, give me your honest recommendation with:
+- Which approach for which client type
+- First 30 days implementation plan
+- Biggest risk with your recommendation and how to mitigate it</div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--refactor">Refactor</span>
+        <h3 class="exercise-block__title">Design an Error Handling Strategy</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Your API currently returns inconsistent error formats. Some endpoints return <code>{"message": "..."}</code>, others return <code>{"error": "..."}</code>, and a few return plain strings. Status codes are unreliable -- several endpoints return 200 with an error flag in the body. You need a unified error handling strategy.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Design a comprehensive error response standard and the middleware to enforce it.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Help me design a unified error handling strategy for our REST API. Current state: inconsistent error formats across 40+ endpoints, some returning 200 with error flags.
+
+Requirements:
+- Must be backward-compatible (existing consumers shouldn't break during migration)
+- Machine-readable error codes for programmatic handling
+- Human-readable messages for debugging
+- Field-level validation errors for form submissions
+- Request correlation IDs for tracing through distributed services
+- Must distinguish between "retry this" and "don't retry this" errors
+
+Deliverables:
+1. Error response schema (with examples for: validation error, auth error, rate limit, not found, conflict/race condition, internal server error)
+2. Error code taxonomy (how to name and organize error codes)
+3. Express.js middleware that enforces this format for all error responses
+4. Migration strategy: how to roll this out across 40+ endpoints without breaking existing consumers</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">Design Review</span>
+          <div>
+            <h3>PR #247: Add Bulk Order Creation Endpoint</h3>
+            <p>A teammate proposes <code>POST /orders/bulk</code> accepting an array of up to 100 orders. Review this design for production readiness.</p>
+          </div>
+        </div>
+
+        <h4>The Proposed API</h4>
+<pre><code>POST /orders/bulk
+Content-Type: application/json
+
+{
+  "orders": [
+    {"customer_id": "cust_1", "items": [...]},
+    {"customer_id": "cust_2", "items": [...]},
+    // ... up to 100 orders
+  ]
+}
+
+// Response
+{
+  "created": 98,
+  "failed": 2,
+  "results": [
+    {"index": 0, "status": "created", "order_id": "ord_abc"},
+    {"index": 1, "status": "created", "order_id": "ord_def"},
+    // ...
+    {"index": 42, "status": "failed", "error": "insufficient inventory"},
+    {"index": 87, "status": "failed", "error": "invalid customer_id"}
+  ]
+}</code></pre>
+
+        <h4>Questions to Consider</h4>
+        <ul>
+          <li><strong>Idempotency:</strong> If this request times out and the client retries, what happens? There's no idempotency key. Should there be one per bulk request, or one per individual order?</li>
+          <li><strong>Partial failure:</strong> The response mixes 201-like and 400-like results. What HTTP status code should the response use? (207 Multi-Status? 200? 201?)</li>
+          <li><strong>Atomicity:</strong> Should this be all-or-nothing (transaction), or best-effort (process each independently)? The current design is best-effort, but is that what consumers expect?</li>
+          <li><strong>Rate limiting:</strong> Does one bulk request count as 1 API call or 100? How does this interact with your rate limiting strategy?</li>
+          <li><strong>Timeout risk:</strong> Processing 100 orders synchronously could easily exceed a 30-second timeout. Should this be async with a job ID?</li>
+          <li><strong>Error detail:</strong> The error messages are strings, not structured. Can a consumer programmatically distinguish "retry this" from "fix this"?</li>
+        </ul>
+
+        <div class="design-review__rubric">
+          <h4>Review Rubric</h4>
+          <ul>
+            <li><strong>Safety:</strong> Can this endpoint cause data corruption or duplicate orders on retry?</li>
+            <li><strong>Operability:</strong> Can you debug a partial failure at 3 AM from the logs?</li>
+            <li><strong>Evolvability:</strong> Can you add per-order metadata, priority levels, or custom validation rules without a breaking change?</li>
+            <li><strong>Consumer experience:</strong> Can a junior developer integrate this endpoint correctly from the docs alone?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li>Choose API style (REST, GraphQL, gRPC) based on client diversity, caching needs, and team experience -- not industry hype</li>
+        <li>Default to additive-only evolution. Reserve versioning for genuine breaking changes, and always communicate deprecations through sunset headers and monitoring</li>
+        <li>Error responses are part of your API's UX. Include machine-readable codes, human-readable messages, field-level details, and request IDs</li>
+        <li>Idempotency keys protect against the most common distributed systems failure: the timeout-retry. Design them for every state-changing operation that can't be naturally idempotent</li>
+        <li>The BFF pattern is often a better answer than GraphQL when your real problem is "different clients need different shapes." It keeps each layer simple</li>
+        <li>An API that's hard to misuse is worth more than an API that's easy to use. Design for the developer debugging at midnight, not the one reading your blog post</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>"Build APIs You Won't Hate"</strong> by Phil Sturgeon -- Practical REST API design beyond the theory</li>
+          <li><strong>"Designing Web APIs"</strong> by Brenda Jin, Saurabh Sahni, Amir Shevat -- Decision frameworks for API style selection</li>
+          <li><strong>Stripe's API design principles</strong> -- The gold standard for idempotency, versioning, and error handling in production</li>
+          <li><strong>Google's API Design Guide</strong> -- Opinionated and battle-tested resource-oriented design patterns</li>
+          <li><strong>"API Design Patterns"</strong> by JJ Geewax -- Comprehensive coverage of pagination, filtering, long-running operations, and more</li>
+        </ul>
+      </div>
+
+      <div class="module-nav">
+        <a href="../03-architecture/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 3: Clean Architecture in Practice</span>
+        </a>
+        <a href="../05-domain-modeling/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next</span>
+          <span class="module-nav__title">Module 5: Domain-Driven Design for Tech Leads</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Software Design School -- Built for tech leads who ship.</p>
+    </div>
+  </footer>
+
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 3: Clean Architecture in Practice | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav"><div class="container"><a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a><ul class="site-nav__links"><li><a href="../../index.html#modules">All Modules</a></li></ul></div></nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container content-narrow">
+      <span class="module-hero__number">Module 03</span>
+      <h1 class="module-hero__title">Clean Architecture in Practice</h1>
+      <p class="module-hero__question">"How do I structure a codebase to survive 3 years of growth?"</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min</span>
+        <span class="module-hero__meta-item">Prereq: Module 2</span>
+        <span class="module-hero__meta-item">Level: Intermediate-Advanced</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What You Will Learn</h4>
+        <ul>
+          <li>Apply the Dependency Rule to enforce boundaries that prevent codebase rot</li>
+          <li>Map hexagonal / ports-and-adapters architecture onto real projects with real trade-offs</li>
+          <li>Know when clean architecture is overkill and when cutting corners is the right call</li>
+          <li>Plan an incremental migration from a tangled monolith to layered architecture</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Core Ideas</h2>
+      <p>Clean architecture is not a single pattern. It is a family of ideas -- hexagonal, onion, ports-and-adapters -- all converging on one principle: <strong>dependencies point inward, toward the domain</strong>. Everything else is a detail.</p>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">The Dependency Rule</h3>
+        <div class="concept-card__body">
+          <p>Source code dependencies must point inward. Nothing in an inner layer can reference anything in an outer layer. The domain does not know about the database. The database adapter knows about the domain.</p>
+<pre><code>// The domain defines a port (interface)
+interface OrderRepository {
+  findById(id: string): Promise&lt;Order | null&gt;;
+  save(order: Order): Promise&lt;void&gt;;
+}
+
+// The infrastructure implements it
+class PostgresOrderRepository implements OrderRepository {
+  constructor(private db: Pool) {}
+
+  async findById(id: string): Promise&lt;Order | null&gt; {
+    const row = await this.db.query(
+      'SELECT * FROM orders WHERE id = $1', [id]
+    );
+    return row.rows[0] ? this.toDomain(row.rows[0]) : null;
+  }
+
+  async save(order: Order): Promise&lt;void&gt; {
+    await this.db.query(
+      'INSERT INTO orders (id, status, total) VALUES ($1, $2, $3) ON CONFLICT (id) DO UPDATE SET status = $2, total = $3',
+      [order.id, order.status, order.total]
+    );
+  }
+}</code></pre>
+          <p>The domain layer compiles and tests without a database, an HTTP framework, or any infrastructure dependency. That is the test: if your domain tests need a running Postgres, you have violated the rule.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">The Onion Layers</h3>
+        <div class="concept-card__body">
+          <p>From inside out:</p>
+          <ol>
+            <li><strong>Entities / Domain Models</strong> -- pure business rules, no framework imports</li>
+            <li><strong>Use Cases / Application Services</strong> -- orchestrate entities, define ports</li>
+            <li><strong>Interface Adapters</strong> -- controllers, presenters, gateways</li>
+            <li><strong>Frameworks &amp; Drivers</strong> -- Express, Django, Postgres, Redis</li>
+          </ol>
+          <p>Each layer can only call the layer directly inside it. Skip-layer calls (a controller directly querying the database) break the architecture.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Hexagonal / Ports and Adapters</h3>
+        <div class="concept-card__body">
+          <p>Same idea, different metaphor. Your application is a hexagon. Each edge has <strong>ports</strong> (interfaces the application exposes or consumes) and <strong>adapters</strong> (implementations that connect to the outside world).</p>
+<pre><code># Python: Port definition
+class PaymentGateway(Protocol):
+    def charge(self, amount: Decimal, token: str) -> ChargeResult: ...
+
+# Adapter for Stripe
+class StripePaymentGateway:
+    def __init__(self, api_key: str):
+        self.client = stripe.Client(api_key)
+
+    def charge(self, amount: Decimal, token: str) -> ChargeResult:
+        result = self.client.charges.create(
+            amount=int(amount * 100), currency="usd", source=token
+        )
+        return ChargeResult(id=result.id, success=True)
+
+# Adapter for testing
+class FakePaymentGateway:
+    def __init__(self):
+        self.charges: list[tuple[Decimal, str]] = []
+
+    def charge(self, amount: Decimal, token: str) -> ChargeResult:
+        self.charges.append((amount, token))
+        return ChargeResult(id="fake-id", success=True)</code></pre>
+          <p>The hexagonal framing makes one thing obvious: the application has <em>no idea</em> whether it is talking to Stripe, a test double, or a future payment provider. The port is the boundary.</p>
+        </div>
+      </div>
+
+      <div class="spectrum-bar">
+        <h4>Architecture Spectrum</h4>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 25%"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span>Script / Prototype (no layers)</span>
+          <span>Layered Monolith</span>
+          <span>Full Clean Architecture</span>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">The pragmatic middle ground</p>
+        <p>Most teams benefit from the dependency rule and clear port definitions without going full hexagonal. You do not need six directories and an abstract factory if you have three developers and one database. The marker on the spectrum above represents where most successful mid-sized projects land.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+      <p>Clean architecture is not free. Every boundary you enforce has a cost in indirection and boilerplate. The question is not "should we use clean architecture?" but "which boundaries earn their keep?"</p>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Decision</th>
+            <th>Benefits</th>
+            <th>Costs</th>
+            <th>When It Pays Off</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Domain layer has zero framework imports</strong></td>
+            <td>Domain tests are fast, portable, framework-independent</td>
+            <td>More interfaces, more mapping code between layers</td>
+            <td>Core business logic is complex and long-lived</td>
+          </tr>
+          <tr>
+            <td><strong>Repository interfaces for all data access</strong></td>
+            <td>Swap storage, test without DB, clear data contracts</td>
+            <td>Interface + implementation for every aggregate, mapping boilerplate</td>
+            <td>Multiple storage backends, or domain logic worth testing in isolation</td>
+          </tr>
+          <tr>
+            <td><strong>Use-case classes for every operation</strong></td>
+            <td>Single responsibility, easy to find and test business flows</td>
+            <td>Class explosion -- dozens of one-method classes</td>
+            <td>Team &gt; 5 devs, multiple entry points (API, CLI, queue workers)</td>
+          </tr>
+          <tr>
+            <td><strong>Strict layer separation (no skip-layer calls)</strong></td>
+            <td>Predictable dependency graph, enforced modularity</td>
+            <td>Pass-through methods, extra abstractions</td>
+            <td>Codebase expected to live 3+ years with evolving team</td>
+          </tr>
+          <tr>
+            <td><strong>Full hexagonal with primary/secondary ports</strong></td>
+            <td>Maximum decoupling, adapter per integration</td>
+            <td>Significant upfront design, hard to justify for small services</td>
+            <td>Platform with many integrations (payments, shipping, notifications)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">Anti-pattern: Architecture Astronaut</p>
+        <p>If your 200-line CRUD microservice has four layers, six interfaces, and a dependency injection container -- you have over-engineered it. Clean architecture is medicine for complexity. Applying it to simple systems creates the complexity it was designed to manage. A rule of thumb: if your mapping and glue code outweighs your business logic, you have too many boundaries.</p>
+      </div>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">Anti-pattern: Leaky Abstractions by Convention</p>
+        <p>Defining an <code>OrderRepository</code> interface but naming the methods <code>findBySqlQuery()</code> or leaking ORM entities through the port defeats the purpose. Your port should speak the language of the domain, not the language of the adapter behind it.</p>
+      </div>
+
+      <h3>When Clean Architecture Is Overkill</h3>
+      <ul>
+        <li><strong>Small services with one job</strong> -- A service that reads from a queue and writes to S3 does not need layers. A single file with clear functions is fine.</li>
+        <li><strong>Scripts and CLI tools</strong> -- One-shot automation scripts benefit from good function decomposition, not architectural layers.</li>
+        <li><strong>Prototypes and MVPs</strong> -- You are searching for product-market fit. Speed matters more than structure. Refactor toward clean architecture when the domain stabilizes.</li>
+        <li><strong>Thin API gateways</strong> -- If the service just validates, transforms, and forwards, adding domain/use-case layers is pure ceremony.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study: Migrating a Rails Monolith</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>The Scenario</h3>
+          <p>A 4-year-old Rails e-commerce monolith. 120k lines of Ruby. Fat models, fat controllers. ActiveRecord objects passed through every layer. Test suite takes 45 minutes because every test hits the database. The team (8 developers) ships one release per week with frequent regressions. A rewrite is off the table -- the business cannot pause feature development for six months.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Phase 1: Extract the Domain Language (Weeks 1-4)</h4>
+          <p>Do not touch the architecture yet. Start by identifying the core domain concepts that are buried inside ActiveRecord models. Create plain Ruby objects (POROs) for the most important business rules -- pricing calculations, order state transitions, inventory checks. These objects have no Rails dependencies.</p>
+<pre><code># Before: business logic buried in ActiveRecord model
+class Order &lt; ApplicationRecord
+  def apply_discount(code)
+    discount = Discount.find_by(code: code)
+    return unless discount&amp;&amp; discount.active? &amp;&amp; discount.applies_to?(self)
+    self.total -= discount.calculate(self.subtotal)
+    self.discount_code = code
+    save!
+  end
+end
+
+# After: domain logic extracted to PORO
+class DiscountCalculator
+  def apply(order_snapshot, discount)
+    return order_snapshot unless discount.active?
+    return order_snapshot unless discount.applies_to?(order_snapshot)
+
+    order_snapshot.with_discount(
+      amount: discount.calculate(order_snapshot.subtotal),
+      code: discount.code
+    )
+  end
+end</code></pre>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Phase 2: Define Ports for Critical Integrations (Weeks 5-8)</h4>
+          <p>Identify the integrations that cause the most pain: payment processing, inventory sync, shipping rate calculation. Define Ruby interfaces (modules with expected method signatures) and wrap the existing integration code behind them. This does not change behavior -- it creates a seam.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Phase 3: Introduce Use Cases for New Features (Weeks 9+)</h4>
+          <p>Every new feature gets built with a use-case object that depends on ports, not ActiveRecord. Old code is migrated only when it needs significant changes. Within three months, the team has a growing core of clean code that tests run in milliseconds, while the legacy code is unchanged but shrinking as a percentage.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Result: 6 Months In</h4>
+          <p>Test suite for new code: 90 seconds (no database). Overall suite: 25 minutes (down from 45). Regressions in new features near zero. The team did not stop shipping. The monolith is still a monolith, but the core domain is clean and the boundaries are clear.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">Key migration insight</p>
+        <p>You do not migrate to clean architecture all at once. You grow a clean core inside the existing system. The Strangler Fig pattern applies: new growth wraps and eventually replaces the old structure, one branch at a time.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Design Layer Boundaries for a Feature</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You are adding a subscription billing feature to a SaaS application. Users can subscribe to plans, upgrade/downgrade, and cancel. Payments go through Stripe. Usage is metered and billed monthly.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Design the layer boundaries: domain entities, use cases, ports, and adapters. Produce the interface definitions and directory structure, not the full implementation.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I'm designing a subscription billing feature for a SaaS app. The feature needs to handle plan subscriptions (create, upgrade, downgrade, cancel), metered usage tracking, and monthly billing through Stripe.
+
+Design the clean architecture layer boundaries for this feature:
+1. Define the domain entities (Subscription, Plan, UsageRecord, Invoice) with their key business rules as TypeScript interfaces
+2. Define the use-case signatures (SubscribeToPlan, ChangeSubscription, RecordUsage, GenerateMonthlyInvoice)
+3. Define the ports -- both driving (incoming) and driven (outgoing): PaymentGateway, UsageStore, SubscriptionRepository, NotificationService
+4. Propose a directory structure that makes the dependency rule obvious
+
+For each port, show the interface. For each use case, show the constructor dependencies and method signature. Keep domain entities free of framework imports.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Domain entities contain business rules (can this plan be downgraded?) not just data</li>
+            <li>Use cases depend on ports, never on concrete adapters</li>
+            <li>Ports speak domain language, not Stripe language</li>
+            <li>Directory structure mirrors the dependency direction</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Review a Dependency Diagram for Violations</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You have inherited a Go codebase with the following import structure. Something is wrong with the boundaries.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Find every dependency rule violation and explain how to fix it.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Review this Go project's import graph for clean architecture violations. The project has four packages:
+
+```
+package domain
+// No imports from other project packages -- GOOD
+
+package usecase
+import "myapp/domain"        // OK: inward dependency
+import "myapp/infra/postgres" // SUSPICIOUS
+
+package api
+import "myapp/usecase"       // OK
+import "myapp/domain"        // OK? Or violation?
+
+package infra/postgres
+import "myapp/domain"        // OK
+import "myapp/usecase"       // SUSPICIOUS
+```
+
+For each import:
+1. State whether it violates the dependency rule and why
+2. If it does, show the fix (introduce a port, inject a dependency, move code)
+3. Draw the corrected import graph
+
+Also: is `api` importing `domain` a violation? Argue both sides -- strict layered vs. pragmatic.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li><code>usecase</code> importing <code>infra/postgres</code> is a clear violation -- use cases should depend on interfaces</li>
+            <li><code>infra/postgres</code> importing <code>usecase</code> is circular and likely wrong</li>
+            <li>Nuanced take on <code>api</code> importing <code>domain</code> -- strict says no (skip-layer), pragmatic says yes (DTOs are overhead)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--refactor">Refactor</span>
+        <h3 class="exercise-block__title">Extract a Clean Domain from Tangled Code</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>The following controller method mixes HTTP handling, business logic, database access, and external API calls in one function.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Refactor it into clean layers without changing the external behavior.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Refactor this tangled controller into clean architecture layers. Preserve the same external behavior but separate concerns into domain, use case, and infrastructure layers.
+
+```typescript
+app.post('/orders/:id/refund', async (req, res) => {
+  const order = await db.query('SELECT * FROM orders WHERE id = $1', [req.params.id]);
+  if (!order.rows[0]) return res.status(404).json({ error: 'Order not found' });
+
+  const o = order.rows[0];
+  if (o.status === 'refunded') return res.status(400).json({ error: 'Already refunded' });
+  if (o.status !== 'completed') return res.status(400).json({ error: 'Can only refund completed orders' });
+  if (Date.now() - new Date(o.completed_at).getTime() > 30 * 24 * 60 * 60 * 1000) {
+    return res.status(400).json({ error: 'Refund window expired' });
+  }
+
+  const refund = await stripe.refunds.create({ payment_intent: o.stripe_payment_id });
+  await db.query('UPDATE orders SET status = $1, refund_id = $2 WHERE id = $3',
+    ['refunded', refund.id, req.params.id]);
+
+  await fetch('https://slack.com/api/chat.postMessage', {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${process.env.SLACK_TOKEN}` },
+    body: JSON.stringify({ channel: '#refunds', text: `Order ${o.id} refunded: $${o.total}` })
+  });
+
+  res.json({ success: true, refundId: refund.id });
+});
+```
+
+Produce:
+1. A domain entity `Order` with the refund eligibility rules as methods
+2. A `RefundOrder` use case that orchestrates the flow
+3. Port interfaces for `OrderRepository`, `PaymentGateway`, and `NotificationService`
+4. The refactored controller that delegates to the use case
+
+Show the complete code for each layer.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Business rules (refund window, status checks) live on the domain entity, not in the controller or use case</li>
+            <li>Use case coordinates: load, validate, refund, persist, notify -- but does not know about HTTP or Stripe</li>
+            <li>Controller is thin: parse request, call use case, format response</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">Monolith vs. Microservices for a Growing Product</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Your startup has 15 engineers, a monolithic Python application, and just closed a Series B. The CTO wants to move to microservices to "scale the team." You have been asked to present the trade-offs to the engineering org.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Prepare arguments for both sides, then make a recommendation.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>We're a 15-engineer startup with a Python monolith, post-Series B. The CTO wants microservices to scale the team. I need to present the trade-offs.
+
+Argue both sides:
+
+FOR microservices:
+- Independent deployment and scaling
+- Team autonomy and ownership boundaries
+- Technology flexibility per service
+
+AGAINST microservices (keep the modular monolith):
+- Distributed systems complexity (network failures, eventual consistency, distributed tracing)
+- Operational overhead (15 engineers maintaining N services + infrastructure)
+- Data consistency challenges across service boundaries
+
+Then give me a recommendation for a 15-person team with:
+- 3 years of monolith code
+- 2 SREs
+- No service mesh or container orchestration yet
+- Growing but not yet at scale (10k users)
+
+Be specific: what would you actually do in the next 6 months? Consider the modular monolith as a middle path.</div>
+        <div class="exercise-block__discussion">
+          <p class="exercise-block__label">Discussion points</p>
+          <ul>
+            <li>Microservices solve an organizational scaling problem, not a technical one</li>
+            <li>A modular monolith with clean boundaries gives most benefits without distributed systems tax</li>
+            <li>At 15 engineers and 10k users, the operational overhead of microservices likely exceeds the benefits</li>
+            <li>Extract services only when you have a clear, proven boundary and a team to own it</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">PR Review</span>
+          <div>
+            <h3>PR #247: Add notification preferences to user profile</h3>
+            <p>A junior developer has submitted a PR that adds notification preferences. Review the architectural decisions.</p>
+          </div>
+        </div>
+
+        <h4>The PR</h4>
+        <p>The developer added notification preferences directly to the <code>User</code> ActiveRecord model, with the following changes:</p>
+
+<pre><code>// user.service.ts -- existing user service
+class UserService {
+  async updateNotificationPrefs(userId: string, prefs: NotificationPrefs) {
+    const user = await this.userRepo.findById(userId);
+    user.notificationPrefs = prefs;
+    await this.userRepo.save(user);
+
+    // Sync preferences to SendGrid
+    await fetch(`https://api.sendgrid.com/v3/marketing/contacts`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${process.env.SENDGRID_KEY}` },
+      body: JSON.stringify({
+        contacts: [{ email: user.email, custom_fields: { prefs: JSON.stringify(prefs) } }]
+      })
+    });
+
+    // Sync preferences to Firebase for push notifications
+    await admin.messaging().subscribeToTopic(
+      user.firebaseTokens,
+      prefs.pushEnabled ? 'marketing' : 'transactional-only'
+    );
+  }
+}</code></pre>
+
+        <p>The developer also added a direct database query in the notification sender:</p>
+
+<pre><code>// notification.sender.ts
+class NotificationSender {
+  async send(userId: string, message: string) {
+    // Query user prefs directly
+    const result = await db.query(
+      'SELECT notification_prefs FROM users WHERE id = $1', [userId]
+    );
+    const prefs = JSON.parse(result.rows[0].notification_prefs);
+    if (!prefs.emailEnabled) return;
+
+    await this.emailClient.send(userId, message);
+  }
+}</code></pre>
+
+        <div class="design-review__rubric">
+          <h4>Review Rubric</h4>
+          <ul>
+            <li><strong>Dependency rule:</strong> Does the code respect layer boundaries? Where does it leak?</li>
+            <li><strong>Domain modeling:</strong> Should notification preferences be part of the User entity, or their own aggregate?</li>
+            <li><strong>Port violations:</strong> The UserService calls SendGrid and Firebase directly -- what ports are missing?</li>
+            <li><strong>Skip-layer access:</strong> NotificationSender bypasses the repository to query the database directly. What breaks when the schema changes?</li>
+            <li><strong>Error handling:</strong> If the SendGrid call fails, preferences are saved but not synced. Should this be transactional or eventually consistent?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li><strong>The Dependency Rule is the one rule.</strong> Dependencies point inward toward the domain. If you enforce nothing else, enforce this.</li>
+        <li><strong>Ports are contracts, not abstractions for the sake of abstraction.</strong> Every port should represent a genuine boundary where the implementation could change or needs to be tested independently.</li>
+        <li><strong>Start with the domain, not the architecture.</strong> Understand the business rules before deciding how many layers you need. Architecture serves the domain, not the other way around.</li>
+        <li><strong>Over-architecture is as dangerous as under-architecture.</strong> A 200-line CRUD service with four layers is a maintenance burden disguised as good engineering.</li>
+        <li><strong>Migrate incrementally.</strong> Grow a clean core inside your existing codebase. The Strangler Fig pattern works for architecture, not just system replacements.</li>
+        <li><strong>Boundaries are about team scaling, not just code quality.</strong> Clean architecture pays for itself when multiple teams need to work on the same codebase without stepping on each other.</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>"Clean Architecture"</strong> by Robert C. Martin -- The canonical reference for the dependency rule and layer model</li>
+          <li><strong>"Hexagonal Architecture"</strong> by Alistair Cockburn -- The original ports-and-adapters article</li>
+          <li><strong>"Get Your Hands Dirty on Clean Architecture"</strong> by Tom Hombergs -- Practical, code-heavy guide using Java/Spring</li>
+          <li><strong>"Monolith to Microservices"</strong> by Sam Newman -- Patterns for decomposition, including the Strangler Fig</li>
+          <li><strong>"A Philosophy of Software Design"</strong> by John Ousterhout -- Deep modules and complexity management that complements clean architecture thinking</li>
+        </ul>
+      </div>
+
+      <nav class="module-nav">
+        <a href="../02-patterns/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 2: Design Patterns</span>
+        </a>
+        <a href="../04-api-design/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next</span>
+          <span class="module-nav__title">Module 4: API Design</span>
+        </a>
+      </nav>
+    </div>
+  </section>
+
+  <footer class="site-footer"><div class="container"><p>Software Design School — Built for tech leads who ship.</p></div></footer>
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

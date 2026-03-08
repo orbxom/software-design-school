@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 1: Design Principles That Actually Matter | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="container">
+      <a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a>
+      <ul class="site-nav__links">
+        <li><a href="../../index.html#modules">All Modules</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container content-narrow">
+      <span class="module-hero__number">Module 1</span>
+      <h1 class="module-hero__title">Design Principles That Actually Matter</h1>
+      <p class="module-hero__question">Which principles should I enforce vs. treat as guidelines?</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min with Claude Code</span>
+        <span class="module-hero__meta-item">No prerequisites</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What you'll be able to do</h4>
+        <ul>
+          <li>Distinguish which SOLID principles to enforce in code review vs. treat as aspirational</li>
+          <li>Recognize when "build for the future" is justified vs. premature abstraction</li>
+          <li>Measure coupling and cohesion in a real codebase and articulate what to fix first</li>
+          <li>Defend your design decisions to stakeholders who push back with "just add it"</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Principles Worth Fighting For</h2>
+      <p>Every team has a poster on the wall (or a wiki page nobody reads) listing design principles. The problem isn't knowing the principles -- it's knowing which ones actually prevent bugs, reduce churn, and keep your codebase navigable at scale. Here's where to spend your enforcement capital.</p>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">SOLID: Not All Letters Are Equal</h3>
+        <div class="concept-card__body">
+          <p><strong>SRP (Single Responsibility)</strong> and <strong>DIP (Dependency Inversion)</strong> are the two principles that consistently prevent cascading changes and make code testable. Enforce these in every code review.</p>
+          <p><strong>OCP (Open/Closed)</strong> matters when you have a known extension point -- plugin systems, payment providers, notification channels. Outside those cases, it often leads to premature abstraction.</p>
+          <p><strong>ISP (Interface Segregation)</strong> is useful but rarely the root cause of pain. If your interfaces are bloated, you almost certainly have an SRP violation first.</p>
+          <p><strong>LSP (Liskov Substitution)</strong> is the principle you'll reference least in code reviews. When it's violated, the symptoms show up as runtime bugs rather than design smell -- and by that point you're debugging, not reviewing.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Composition Over Inheritance: The Default Choice</h3>
+        <div class="concept-card__body">
+          <p>Inheritance creates implicit coupling that doesn't show up in import statements. A change to a base class silently alters every subclass. Composition makes dependencies explicit and replaceable.</p>
+          <p>Use inheritance when you genuinely have an <strong>is-a</strong> relationship and the base class is stable (think framework abstractions you don't control). For everything else -- strategy selection, behavior mixing, feature toggling -- composition wins.</p>
+<pre><code>// Inheritance: tightly coupled, hard to test in isolation
+class PremiumOrderProcessor extends OrderProcessor {
+  calculateDiscount() { return this.subtotal * 0.2; }
+}
+
+// Composition: explicit, testable, swappable
+class OrderProcessor {
+  constructor(private discountStrategy: DiscountStrategy) {}
+  calculateDiscount() { return this.discountStrategy.apply(this.subtotal); }
+}</code></pre>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Coupling and Cohesion: The Metrics That Matter</h3>
+        <div class="concept-card__body">
+          <p><strong>Coupling</strong> is the cost of change. When you modify module A, how many other modules break? High coupling means every feature touches 5+ files across multiple directories.</p>
+          <p><strong>Cohesion</strong> is the reason things are together. A module with high cohesion has one clear purpose. A module with low cohesion is a grab-bag of utilities that happen to share a directory.</p>
+          <p>Practical measurement: look at your last 10 pull requests. Count how many files each one touches. If the median is above 6-8, you likely have a coupling problem. If the changed files span more than 2 directories, you likely have a cohesion problem.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <div class="callout__title">Terminology: "Responsibility" in SRP</div>
+        <p>A "responsibility" is not a function or a method. It's a <strong>reason to change</strong>. A class that formats invoices and sends emails has two reasons to change: formatting rules and email provider requirements. That's two responsibilities, even if it's only 50 lines of code.</p>
+      </div>
+
+      <h3>Where Do Your Principles Land?</h3>
+      <p>Most teams oscillate between two failure modes. Under-engineering leads to spaghetti code where every change is a risk. Over-engineering leads to "architecture astronaut" codebases where simple features require touching 15 abstractions.</p>
+
+      <div class="spectrum-bar">
+        <div class="spectrum-bar__labels">
+          <span>Under-engineered: "just ship it"</span>
+          <span>Over-engineered: "what if we need..."</span>
+        </div>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 40%"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span></span>
+          <span></span>
+        </div>
+        <p>The sweet spot sits slightly left of center. Err toward simplicity, but enforce the principles (SRP, DIP, low coupling) that prevent the most expensive categories of bugs.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+      <p>Principles aren't laws. They're heuristics with context-dependent value. The skill is knowing when to hold the line and when to deliberately relax a rule.</p>
+
+      <h3>YAGNI vs. Extensibility</h3>
+      <p>This is the tension that defines most architectural arguments. "We should build this so it's easy to extend later" vs. "We don't need that yet."</p>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Principle</th>
+            <th>When to Apply Strictly</th>
+            <th>When to Relax</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>SRP</strong></td>
+            <td>Core domain logic, services with multiple consumers, anything behind an API boundary</td>
+            <td>Internal scripts, one-off migrations, prototypes with a defined expiry date</td>
+          </tr>
+          <tr>
+            <td><strong>DIP</strong></td>
+            <td>External integrations (databases, APIs, message queues), anything you'll need to mock in tests</td>
+            <td>Simple value objects, internal utilities with no external dependencies</td>
+          </tr>
+          <tr>
+            <td><strong>YAGNI</strong></td>
+            <td>Feature flags you haven't been asked for, abstractions over a single implementation, "just in case" interfaces</td>
+            <td>When you have concrete evidence of a second use case arriving within the current sprint or planning cycle</td>
+          </tr>
+          <tr>
+            <td><strong>Composition over Inheritance</strong></td>
+            <td>Behavior that varies independently, cross-cutting concerns, anything with more than one axis of variation</td>
+            <td>Framework-mandated inheritance (e.g., React class components in legacy code), genuinely stable hierarchies</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Decision Framework: Should I Abstract This?</h3>
+      <p>Before introducing an abstraction (interface, base class, factory, strategy), answer these three questions:</p>
+      <ol>
+        <li><strong>Do I have two concrete implementations today?</strong> If yes, abstract. If no, wait.</li>
+        <li><strong>Is this a known integration boundary?</strong> Databases, payment providers, email services -- these always deserve an interface, even with one implementation.</li>
+        <li><strong>Will this abstraction reduce the number of files changed in the next likely feature?</strong> If you can't point to a specific upcoming change, you're speculating.</li>
+      </ol>
+
+      <div class="callout callout-danger">
+        <div class="callout__title">Anti-pattern: The Speculative Generality Trap</div>
+        <p>This happens when a senior engineer, burned by past inflexibility, pre-builds extension points for every possible future requirement. The result: a codebase with 40 interfaces that each have exactly one implementation, factory classes that construct a single variant, and strategy patterns with a single strategy. The team spends more time navigating indirection than writing features. The fix isn't fewer principles -- it's applying them to <strong>observed</strong> variation, not <strong>imagined</strong> variation.</p>
+      </div>
+
+      <div class="callout callout-danger">
+        <div class="callout__title">Anti-pattern: The God Class</div>
+        <p>The god class emerges because it's always easier to add one more method to an existing class than to figure out where a new class should live. It's a symptom of missing team conventions around module boundaries. If you find a class with 20+ methods spanning multiple concerns, the root cause is almost always a missing architectural conversation about where different responsibilities belong -- not laziness.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study: The Payment Service That Couldn't Scale</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>The Scenario</h3>
+          <p>FinServe, a 40-person startup, built their payment service as a single <code>PaymentProcessor</code> class. It handled Stripe integration, invoice generation, tax calculation, fraud checks, webhook processing, and email receipts. The class was 1,800 lines. The team of 6 backend engineers had been shipping features on top of it for 18 months.</p>
+          <p>Then the business needed to add PayPal as a second payment provider. The estimated scope: "a week or two." The actual impact: changes across 12 files, because <code>PaymentProcessor</code> was imported everywhere -- controllers, background jobs, reporting scripts, test fixtures. Every caller assumed Stripe-specific behavior (idempotency keys, Stripe webhook signatures, Stripe-formatted amounts in cents).</p>
+          <p>The team spent 6 weeks on the integration. Three production incidents occurred during the rollout because test coverage couldn't isolate payment logic from Stripe-specific assumptions.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Approach A: Extract and Invert (recommended)</h4>
+          <p>Define a <code>PaymentProvider</code> interface with methods like <code>charge()</code>, <code>refund()</code>, and <code>verifyWebhook()</code>. Extract Stripe-specific logic into <code>StripeProvider</code>, implement <code>PayPalProvider</code> as a second implementation. The <code>PaymentProcessor</code> becomes an orchestrator that delegates to a provider injected at construction time.</p>
+          <p><strong>Trade-off:</strong> Higher up-front refactoring cost (2-3 weeks), but adding a third provider (Apple Pay, crypto) becomes a 2-day task instead of a 6-week ordeal. Tax calculation and invoice generation get extracted into their own services, making each independently testable.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Approach B: Branch on Provider Type</h4>
+          <p>Add <code>if (provider === 'paypal')</code> checks throughout the existing <code>PaymentProcessor</code>. Fastest path to shipping.</p>
+          <p><strong>Trade-off:</strong> Ships in 2 weeks, but the class grows to 2,500+ lines. Every new provider doubles the branching complexity. Within 6 months, the god class becomes truly unmaintainable. This approach is viable only if you're certain a third provider will never arrive -- and in payments, it always does.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Approach C: Microservice Extraction</h4>
+          <p>Extract payments into a standalone service with its own database and API. Each provider becomes an internal module within that service.</p>
+          <p><strong>Trade-off:</strong> Maximum isolation, but introduces network boundaries, distributed transaction complexity, and deployment orchestration. For a 40-person startup, this is likely premature. The service boundary is correct, but the infrastructure overhead isn't justified until the payments team is 4+ engineers working independently from the rest of the backend.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <div class="callout__title">The Lesson</div>
+        <p>The root cause wasn't that the original engineer made a bad decision. When there was only Stripe, a single class was the simplest correct design. The failure was not re-evaluating when the second provider appeared on the roadmap. SRP violations become expensive at the moment of the <strong>second reason to change</strong>, not before.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+      <p>Open Claude Code in your terminal and work through these exercises. Each one practices a different design judgment skill.</p>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--refactor">Refactor</span>
+        <h3 class="exercise-block__title">Break Apart a God Class</h3>
+        <div class="exercise-block__context">
+          <div class="exercise-block__label">Context</div>
+          <p>You've inherited an e-commerce codebase with a <code>UserManager</code> class that handles authentication, profile updates, email notifications, subscription billing, and activity logging. It has 35 methods and 900 lines.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <div class="exercise-block__label">The Challenge</div>
+          <p>Identify the distinct responsibilities, extract them into focused classes, and wire them together using dependency injection. Preserve the existing public API so callers don't break.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>
+Create a TypeScript file called user-manager-original.ts with a realistic 900-line UserManager god class for an e-commerce platform. It should handle: authentication (login, logout, password reset, 2FA), profile management (update name, email, avatar, preferences), email notifications (welcome, password changed, order confirmation, subscription renewal), subscription billing (create, upgrade, downgrade, cancel, check status), and activity logging (login events, profile changes, purchases). Use realistic method signatures with proper types. Include tight coupling between concerns -- for example, the billing methods directly call notification methods, and auth methods directly write activity logs. Then refactor it: identify each responsibility, extract into separate classes (AuthService, ProfileService, NotificationService, BillingService, ActivityLogger), define interfaces for each, and update UserManager to be a thin facade that delegates via constructor-injected dependencies. Show before and after, and explain which SRP violations were most dangerous.
+        </div>
+        <div class="exercise-block__look-for">
+          <div class="exercise-block__label">What to Look For</div>
+          <ul>
+            <li>Does each extracted class have a single reason to change?</li>
+            <li>Are the interfaces narrow enough that implementations can be swapped (e.g., switching from SendGrid to SES for notifications)?</li>
+            <li>Does the facade preserve the original public API without leaking internal structure?</li>
+            <li>Is the dependency graph acyclic -- no circular references between extracted services?</li>
+          </ul>
+        </div>
+        <div class="exercise-block__discussion">
+          <div class="exercise-block__label">Discussion Points</div>
+          <ul>
+            <li>Which extraction was most impactful for testability?</li>
+            <li>Where would you draw the line if you only had time to extract one class?</li>
+            <li>How does this refactoring change the onboarding experience for a new team member?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">Is This Abstraction Premature?</h3>
+        <div class="exercise-block__context">
+          <div class="exercise-block__label">Context</div>
+          <p>Your team's notification system currently sends emails via SendGrid. A senior engineer proposes introducing a <code>NotificationChannel</code> interface, an <code>EmailChannel</code> implementation, a <code>NotificationFactory</code>, and a <code>NotificationRouter</code> -- even though Slack and SMS support aren't on the roadmap for the next two quarters.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <div class="exercise-block__label">The Challenge</div>
+          <p>Argue both sides. Build the case for the abstraction AND the case against it. Then decide which you'd approve in a code review, and document your reasoning.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>
+I'm a tech lead reviewing a PR that introduces a NotificationChannel interface, an EmailChannel implementation, a NotificationFactory, and a NotificationRouter for our notification system that currently only sends emails via SendGrid. SMS and Slack aren't on the roadmap for at least two quarters. Write a detailed debate with two sides: (1) the case FOR this abstraction now, covering testability, separation of concerns, and reduced future risk; and (2) the case AGAINST, covering YAGNI, added indirection, cognitive overhead for the team, and the cost of maintaining abstractions with a single implementation. For each side, reference specific code patterns and real-world consequences. Then give me your recommendation as a tech lead -- approve, request changes, or reject -- with a concrete explanation of where you draw the line. Include the specific code you would approve instead, if different from what was proposed.
+        </div>
+        <div class="exercise-block__look-for">
+          <div class="exercise-block__label">What to Look For</div>
+          <ul>
+            <li>Does the "for" argument rely on hypothetical future needs or concrete present benefits?</li>
+            <li>Does the "against" argument acknowledge the real cost of <em>not</em> abstracting (harder to mock in tests)?</li>
+            <li>Is the recommendation nuanced -- e.g., "keep the interface for testability, drop the factory and router"?</li>
+          </ul>
+        </div>
+        <div class="exercise-block__discussion">
+          <div class="exercise-block__label">Discussion Points</div>
+          <ul>
+            <li>What's the minimum abstraction that gives you testability without premature generalization?</li>
+            <li>How does your answer change if SMS support is confirmed for Q3?</li>
+            <li>What organizational signals (team size, churn rate, hire plans) should influence this decision?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Spot the Principle Violations</h3>
+        <div class="exercise-block__context">
+          <div class="exercise-block__label">Context</div>
+          <p>You're reviewing a pull request for a new reporting feature in a SaaS analytics dashboard. The PR adds a <code>ReportGenerator</code> class that queries the database, applies business logic transformations, renders HTML/PDF output, and sends the report via email -- all in a single class with 6 methods.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <div class="exercise-block__label">The Challenge</div>
+          <p>Write a code review that identifies every principle violation, explains the real-world risk of each, and suggests a specific refactoring -- without being the "well, actually" reviewer that demoralizes your team.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>
+Generate a realistic Python class called ReportGenerator for a SaaS analytics dashboard. The class should have these methods: generate_monthly_report(client_id), query_metrics(client_id, date_range), calculate_trends(raw_data), render_html(report_data), render_pdf(report_data), and send_report(client_id, report_bytes, format). Include realistic implementation with direct database queries using SQLAlchemy, pandas transformations, Jinja2 HTML rendering, weasyprint PDF conversion, and SMTP email sending. Make it about 120 lines with hardcoded config values and no dependency injection. Then write a thorough but constructive code review as a tech lead: identify every SOLID violation and coupling issue, explain the concrete risk each poses (not just "this violates SRP" but "when we need to switch from weasyprint to Puppeteer for PDF rendering, this class will need to change even though the business logic hasn't changed"), rate severity, and propose a specific refactored architecture. Use a respectful, mentoring tone throughout.
+        </div>
+        <div class="exercise-block__look-for">
+          <div class="exercise-block__label">What to Look For</div>
+          <ul>
+            <li>Does the review distinguish between critical issues (SRP, coupling to infrastructure) and style preferences?</li>
+            <li>Are the suggested changes proportional to the risk -- or is it requesting a full rewrite for a feature PR?</li>
+            <li>Does the review acknowledge what was done well, or is it purely negative?</li>
+            <li>Is the tone one you'd want to receive as a mid-level engineer?</li>
+          </ul>
+        </div>
+        <div class="exercise-block__discussion">
+          <div class="exercise-block__label">Discussion Points</div>
+          <ul>
+            <li>How many of the violations would you block the PR for vs. log as follow-up tech debt?</li>
+            <li>What's the difference between a review that teaches and one that gatekeeps?</li>
+            <li>How do you balance "ship the feature" pressure with "maintain code quality" responsibility?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Design a Payment Provider Interface</h3>
+        <div class="exercise-block__context">
+          <div class="exercise-block__label">Context</div>
+          <p>Inspired by the case study above, you need to design a payment abstraction that supports Stripe today and PayPal next quarter. The system processes charges, refunds, and webhook verification. Different providers have different idempotency semantics and amount formats.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <div class="exercise-block__label">The Challenge</div>
+          <p>Design the interface, implement two providers, and build the orchestrator that delegates between them. Handle the tricky parts: different amount formats (cents vs. decimal), provider-specific webhook verification, and idempotency key strategies.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>
+Design a TypeScript payment processing system that demonstrates DIP and composition over inheritance. Create: (1) a PaymentProvider interface with charge(amount, currency, customerId, idempotencyKey), refund(transactionId, amount), and verifyWebhook(payload, signature) methods; (2) a StripeProvider implementation that works with amounts in cents and Stripe-style idempotency keys; (3) a PayPalProvider implementation that works with decimal amounts and PayPal order IDs; (4) a PaymentOrchestrator that accepts a provider via constructor injection and adds cross-cutting concerns like logging, retry logic, and amount normalization; (5) an AmountConverter utility that handles the cents-vs-decimal difference transparently. Include proper error types (PaymentDeclinedError, ProviderUnavailableError, WebhookVerificationError). Write tests that demonstrate how the interface makes it trivial to test the orchestrator with a mock provider. Explain which design decisions would change if you needed to support charging across multiple providers in a single transaction.
+        </div>
+        <div class="exercise-block__look-for">
+          <div class="exercise-block__label">What to Look For</div>
+          <ul>
+            <li>Is the interface designed around the consumer's needs or the provider's API shape?</li>
+            <li>Does the amount conversion happen at the boundary (inside each provider) rather than leaking to callers?</li>
+            <li>Can you add a third provider without modifying the orchestrator?</li>
+            <li>Are the error types meaningful to the caller, not just wrappers around provider-specific errors?</li>
+          </ul>
+        </div>
+        <div class="exercise-block__discussion">
+          <div class="exercise-block__label">Discussion Points</div>
+          <ul>
+            <li>Where does the provider selection logic live -- factory, config, or runtime routing?</li>
+            <li>How would you handle a provider-specific feature (e.g., Stripe's 3D Secure) without polluting the interface?</li>
+            <li>At what point does this abstraction start costing more than it saves?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review: You're the Tech Lead</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">PR Review</span>
+          <div>
+            <h3>PR #847: Add inventory reservation to OrderService</h3>
+            <p>A mid-level engineer on your team has submitted a PR that adds inventory checking and reservation directly into the existing <code>OrderService</code> class. The class already handles order creation, validation, pricing, and persistence. The new code adds 4 methods and 2 new database queries to the class, bringing it to 22 methods and 650 lines.</p>
+          </div>
+        </div>
+
+        <p>The PR author's rationale: "OrderService already has access to the database connection and the order context. Adding inventory here avoids creating a new service and a new dependency."</p>
+
+        <p>The inventory logic includes: checking stock levels, reserving inventory with a TTL, releasing expired reservations, and handling race conditions with optimistic locking.</p>
+
+<pre><code>// From the PR diff (simplified)
+class OrderService {
+  // ... existing 18 methods for orders ...
+
+  async checkInventory(items: OrderItem[]): Promise&lt;AvailabilityResult&gt; {
+    const results = await this.db.query(
+      'SELECT sku, quantity FROM inventory WHERE sku IN (?)',
+      items.map(i => i.sku)
+    );
+    // ... 40 lines of availability logic ...
+  }
+
+  async reserveInventory(orderId: string, items: OrderItem[]): Promise&lt;void&gt; {
+    await this.db.transaction(async (tx) => {
+      for (const item of items) {
+        await tx.query(
+          'UPDATE inventory SET reserved = reserved + ? WHERE sku = ? AND (quantity - reserved) >= ?',
+          [item.qty, item.sku, item.qty]
+        );
+      }
+      await tx.query(
+        'INSERT INTO reservations (order_id, items, expires_at) VALUES (?, ?, ?)',
+        [orderId, JSON.stringify(items), Date.now() + 900000]
+      );
+    });
+  }
+}</code></pre>
+
+        <p><strong>Your task:</strong> Write your review. Consider the SRP violation, the coupling between order and inventory concerns, the testability impact, and the precedent this sets for the codebase. But also consider the engineer's valid point about simplicity and the cost of your proposed alternative.</p>
+
+        <div class="design-review__rubric">
+          <h4>Review Rubric</h4>
+          <ul>
+            <li><strong>Identify the core issue:</strong> OrderService is accumulating a second axis of change (inventory rules will evolve independently of order rules)</li>
+            <li><strong>Propose the alternative:</strong> Extract an <code>InventoryService</code> that OrderService depends on via interface injection</li>
+            <li><strong>Acknowledge the trade-off:</strong> Yes, this adds a new file and a new dependency -- but inventory reservation with TTL and optimistic locking is complex enough to warrant its own test suite</li>
+            <li><strong>Set the precedent:</strong> If inventory lives here, the next engineer will add shipping calculation here too, and the god class cycle begins</li>
+            <li><strong>Be respectful:</strong> The PR works. The code is correct. The design is the issue, not the implementation.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li><strong>SRP and DIP are your highest-ROI principles.</strong> Enforce them consistently in code review. The other SOLID principles matter, but these two prevent the most expensive categories of design debt.</li>
+        <li><strong>YAGNI wins until you have evidence.</strong> Don't abstract until you have a second concrete use case or a known integration boundary. The cost of abstracting too early is indirection without payoff.</li>
+        <li><strong>Composition is the default; inheritance is the exception.</strong> If you're reaching for <code>extends</code>, ask whether a constructor parameter would achieve the same flexibility with less coupling.</li>
+        <li><strong>Measure coupling through your PRs.</strong> Count files changed per feature. If the number keeps climbing, you have a structural problem that no amount of "clean code" advice will fix.</li>
+        <li><strong>God classes happen because of missing conventions, not laziness.</strong> If your team doesn't have clear guidance on where new code lives, it'll accumulate in whatever class is most familiar.</li>
+        <li><strong>The second reason to change is when SRP violations become expensive.</strong> A class with one reason to change is correctly designed, even if it looks like it "does too much" by some abstract measure.</li>
+        <li><strong>Principles are tools for communication.</strong> Their greatest value isn't in the code -- it's in giving your team a shared vocabulary for design discussions and code review.</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>Clean Architecture</strong> by Robert C. Martin -- Chapters 7-11 on SOLID with practical examples</li>
+          <li><strong>A Philosophy of Software Design</strong> by John Ousterhout -- A counterpoint to over-decomposition, arguing for "deep modules"</li>
+          <li><strong>Refactoring</strong> by Martin Fowler -- The mechanics of safely breaking apart god classes</li>
+          <li><strong>Simple Made Easy</strong> by Rich Hickey (talk) -- The distinction between "simple" and "easy" that underpins good principle application</li>
+        </ul>
+      </div>
+
+      <div class="module-nav">
+        <div></div>
+        <a href="../02-patterns/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next Module</span>
+          <span class="module-nav__title">Design Patterns as Decision Tools</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Software Design School -- Built for tech leads who ship.</p>
+    </div>
+  </footer>
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

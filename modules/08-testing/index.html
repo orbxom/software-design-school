@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 8: Testing Strategy and Quality Architecture | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav"><div class="container"><a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a><ul class="site-nav__links"><li><a href="../../index.html#modules">All Modules</a></li></ul></div></nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container content-narrow">
+      <span class="module-hero__number">Module 08</span>
+      <h1 class="module-hero__title">Testing Strategy and Quality Architecture</h1>
+      <p class="module-hero__question">"What testing approach gives confidence without slowing the team?"</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min</span>
+        <span class="module-hero__meta-item">Prereq: Module 7</span>
+        <span class="module-hero__meta-item">Level: Intermediate-Advanced</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What you will be able to do</h4>
+        <ul>
+          <li>Evaluate test strategies by confidence-per-minute rather than coverage percentage</li>
+          <li>Choose the right test type for each layer of your architecture</li>
+          <li>Design tests that survive refactoring instead of breaking with every change</li>
+          <li>Build contract tests that catch integration failures before deployment</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Concept</h2>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">The Testing Pyramid, Revisited</h3>
+        <div class="concept-card__body">
+          <p>The classic testing pyramid -- many unit tests, fewer integration tests, even fewer E2E tests -- was designed for a world of monoliths and synchronous calls. In a microservices world, a unit test that mocks every dependency proves almost nothing about whether the system works. The pyramid is not wrong, but it is incomplete. The shape of your test suite should follow the shape of your risk.</p>
+          <p>If your biggest risk is that services cannot communicate correctly, your heaviest investment should be in contract and integration tests, not unit tests. If your biggest risk is complex business logic in a single module, unit tests earn their keep. <strong>The shape of your test suite is an architectural decision, not a dogma.</strong></p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Confidence per Minute Invested</h3>
+        <div class="concept-card__body">
+          <p>Most teams measure testing by coverage percentage. This is measuring the wrong thing. A better metric is <strong>confidence per minute invested</strong>: how much deployment confidence does each minute of test writing and maintenance buy you?</p>
+          <p>A 200ms unit test that verifies a utility function gives minimal deployment confidence. A 3-second integration test that proves your API writes to the database correctly and returns the right shape gives substantial confidence. The unit test is faster, but the integration test is more valuable per minute of authoring and maintenance effort.</p>
+        </div>
+      </div>
+
+      <div class="spectrum-bar">
+        <div class="spectrum-bar__labels">
+          <span>Fast / Isolated / Low Confidence</span>
+          <span>Slow / Integrated / High Confidence</span>
+        </div>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 15%" title="Unit tests"></div>
+          <div class="spectrum-bar__marker" style="left: 45%" title="Integration tests"></div>
+          <div class="spectrum-bar__marker" style="left: 70%" title="Contract tests"></div>
+          <div class="spectrum-bar__marker" style="left: 90%" title="E2E tests"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span>Unit</span>
+          <span>Integration</span>
+          <span>Contract</span>
+          <span>E2E</span>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Contract Testing for Services</h3>
+        <div class="concept-card__body">
+          <p>When Service A calls Service B, who owns the test that proves the contract between them? In practice, nobody -- which is why integration failures are the most common production incidents in distributed systems.</p>
+          <p>Contract testing solves this by making the consumer define expectations and the provider verify them independently. Each side runs its tests in isolation, but the contract artifact binds them together. If the provider changes a response field, contract tests fail before any deployment happens.</p>
+<pre><code>// Consumer side: "I expect this shape from the Users API"
+const userContract = {
+  interaction: {
+    uponReceiving: 'a request for user by ID',
+    withRequest: { method: 'GET', path: '/users/42' },
+    willRespondWith: {
+      status: 200,
+      body: {
+        id: like(42),
+        email: like('user@example.com'),
+        role: term({ matcher: 'admin|member|viewer', generate: 'member' })
+      }
+    }
+  }
+};
+
+// Provider side verifies this contract against its real implementation
+// If the provider renames "role" to "userRole", this breaks immediately</code></pre>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">What Makes Tests Brittle</h3>
+        <div class="concept-card__body">
+          <p>Brittle tests break when behavior stays the same but implementation changes. They test <em>how</em> code works instead of <em>what</em> it does. Common causes:</p>
+          <ul>
+            <li><strong>Testing private methods directly</strong> -- couples tests to internal structure</li>
+            <li><strong>Asserting on exact mock call counts</strong> -- breaks when you optimize call patterns</li>
+            <li><strong>Snapshot tests of large objects</strong> -- any field addition breaks the test</li>
+            <li><strong>Tightly coupled setup</strong> -- 50 lines of arrangement for 1 line of assertion</li>
+          </ul>
+          <p>Durable tests assert on <strong>observable behavior</strong>: given this input, the output should look like this. They treat the system under test as a black box at the appropriate boundary.</p>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">The Test Boundary Principle</p>
+        <p>The wider the boundary you test across, the more confidence you get but the slower and harder to debug failures become. Choose boundaries deliberately: a "unit" can be a single function, a class, or an entire module. The right boundary is wherever the interesting behavior lives.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Test Type</th>
+            <th>Strengths</th>
+            <th>Weaknesses</th>
+            <th>Best For</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Unit Tests</strong></td>
+            <td>Fast, easy to write, pinpoint failures exactly</td>
+            <td>Low deployment confidence, often test implementation details, heavy mocking needed in coupled code</td>
+            <td>Pure logic, algorithms, data transformations, utility functions</td>
+          </tr>
+          <tr>
+            <td><strong>Integration Tests</strong></td>
+            <td>High confidence, test real interactions, catch wiring bugs</td>
+            <td>Slower, need infrastructure (DB, queues), harder to debug failures</td>
+            <td>API endpoints, database queries, message handlers, service-layer logic</td>
+          </tr>
+          <tr>
+            <td><strong>Contract Tests</strong></td>
+            <td>Catch interface drift, run independently per service, fast CI feedback</td>
+            <td>Only test shape not semantics, require tooling setup, need team discipline</td>
+            <td>Service boundaries, API consumers/providers, shared schemas</td>
+          </tr>
+          <tr>
+            <td><strong>E2E Tests</strong></td>
+            <td>Test real user flows, highest confidence</td>
+            <td>Slow, flaky, expensive to maintain, hard to debug</td>
+            <td>Critical user journeys, smoke tests, deploy verification</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Mocking Strategies: The Spectrum</h3>
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Strategy</th>
+            <th>Trade-off</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>No mocks (full integration)</strong></td>
+            <td>Maximum confidence, but slow and requires full infrastructure. Tests become flaky if any dependency is unstable.</td>
+          </tr>
+          <tr>
+            <td><strong>Mock at the boundary</strong></td>
+            <td>Good balance. Mock external services and databases, but let internal code run for real. The most common sweet spot.</td>
+          </tr>
+          <tr>
+            <td><strong>Mock everything</strong></td>
+            <td>Fast and isolated, but you are mostly testing your mocks. Changes to real dependencies go undetected.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">The Mock Trap</p>
+        <p>When your test has more mock setup than actual assertions, you have stopped testing your code and started testing your assumptions about dependencies. If the mock behaves differently from the real thing -- and eventually it will -- the test passes while production breaks. Mock at the narrowest boundary that still gives you speed, and regularly verify your mocks match reality.</p>
+      </div>
+
+      <h3>Coverage Targets: Useful or Harmful?</h3>
+      <p>Coverage targets (e.g., "80% line coverage") incentivize writing tests for trivial code -- getters, constructors, config mapping -- while leaving complex conditional logic untested because it is harder to cover. A team hitting 90% coverage can still have zero confidence in deployments if that coverage is concentrated in the wrong places.</p>
+      <p><strong>Better alternatives:</strong> track which production incidents would have been caught by existing tests. If the answer is "none of them," coverage is a vanity metric. Focus test investment on code that has actually broken in production or that changes frequently.</p>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>3,000 Unit Tests and No Confidence</h3>
+          <p>A fintech team had 3,000 unit tests, 92% code coverage, and a CI pipeline that ran in 4 minutes. On paper, everything looked excellent. In practice, they had a production incident every two weeks, and the team was terrified to deploy on Fridays.</p>
+          <p>The problem was not the quantity of tests. It was what they tested. Nearly every test mocked the database, mocked the payment gateway, mocked the event bus, and then verified that the mocks were called correctly. When a Postgres upgrade changed how timestamps were serialized, no test caught it. When the payment gateway started returning a new error code, no test caught it. When an event schema changed in the upstream service, no test caught it.</p>
+          <p>Their tests proved their code called the right methods in the right order. They did not prove the system worked.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <p class="case-study__approach-title">Diagnosis</p>
+          <p>An audit categorized each test by what it actually verified:</p>
+          <ul>
+            <li><strong>2,100 tests</strong> verified mock interactions (call counts, argument shapes)</li>
+            <li><strong>600 tests</strong> verified pure business logic (calculations, validations)</li>
+            <li><strong>250 tests</strong> verified serialization/deserialization</li>
+            <li><strong>50 tests</strong> were actual integration tests with a real database</li>
+            <li><strong>0 tests</strong> verified contracts with external services</li>
+          </ul>
+        </div>
+
+        <div class="case-study__approach">
+          <p class="case-study__approach-title">The Fix</p>
+          <p>The team did not delete the unit tests. Instead, they shifted investment:</p>
+          <ul>
+            <li>Added 120 integration tests using Testcontainers with a real Postgres instance. These caught the timestamp issue immediately.</li>
+            <li>Introduced Pact contract tests for the payment gateway and three upstream services. A contract broke within the first week -- before it hit production.</li>
+            <li>Wrote 15 E2E smoke tests for the three most critical user flows (payment, refund, account creation).</li>
+            <li>Stopped enforcing coverage percentage. Instead, every post-incident review asked: "What test would have caught this?" and that test was written.</li>
+          </ul>
+          <p>CI time increased from 4 minutes to 9 minutes. Production incidents dropped from biweekly to one per quarter. The team started deploying on Fridays.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <p class="case-study__approach-title">The Lesson</p>
+          <p>Test quantity and coverage percentage measure effort, not effectiveness. The right question is not "how much of our code is tested?" but "what production failures are our tests preventing?" A test suite is a risk mitigation strategy, and like any strategy, it should be shaped by actual risks.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Design a Test Strategy for a Feature</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You are building a new feature: users can schedule recurring payments. The feature involves a REST API, a scheduler service, a payment gateway integration, and database persistence. You need to decide what to test and how.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Ask Claude to help you design a comprehensive test strategy that maximizes confidence while keeping the test suite maintainable.</p>
+        </div>
+        <div class="claude-prompt">I'm building a recurring payments feature with these components:
+- REST API (CRUD for payment schedules)
+- Scheduler service (cron-based, picks up due payments)
+- Payment gateway integration (Stripe-like external API)
+- PostgreSQL for persistence
+
+Design a test strategy. For each component, recommend:
+1. What test types to use (unit, integration, contract, E2E)
+2. What specifically to assert (not just "it works")
+3. What to mock and what to run for real
+4. Where the highest-risk areas are
+
+Optimize for confidence-per-minute, not coverage percentage. Show example test signatures (no full implementations) that demonstrate the right level of abstraction.<button class="claude-prompt__copy" onclick="navigator.clipboard.writeText(this.parentElement.textContent.replace('Copy','').trim());this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',2000)">Copy</button></div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Does the strategy weight tests toward the riskiest integrations?</li>
+            <li>Are contract tests recommended for the payment gateway boundary?</li>
+            <li>Does it avoid testing obvious CRUD with heavy mocking?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Review Test Code for Brittleness</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You have inherited a test suite where tests break on every refactor even though behavior has not changed. You suspect the tests are coupled to implementation details.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Give Claude a test file and ask it to identify brittleness patterns and suggest improvements.</p>
+        </div>
+        <div class="claude-prompt">Review this test for brittleness. Identify any patterns that will cause the test to break when implementation changes but behavior stays the same:
+
+```typescript
+describe('OrderService', () => {
+  it('should process order', async () => {
+    const mockRepo = jest.fn();
+    const mockPayment = jest.fn();
+    const mockEmail = jest.fn();
+    const mockLogger = jest.fn();
+
+    mockRepo.save = jest.fn().mockResolvedValue({ id: 1 });
+    mockPayment.charge = jest.fn().mockResolvedValue({ txId: 'tx_123' });
+    mockEmail.send = jest.fn().mockResolvedValue(true);
+
+    const service = new OrderService(mockRepo, mockPayment, mockEmail, mockLogger);
+    await service.processOrder({ userId: 1, items: [{ sku: 'A', qty: 1 }] });
+
+    expect(mockRepo.save).toHaveBeenCalledTimes(2);
+    expect(mockPayment.charge).toHaveBeenCalledBefore(mockRepo.save);
+    expect(mockEmail.send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: expect.any(String), subject: 'Order Confirmation' })
+    );
+    expect(mockLogger).toHaveBeenCalledTimes(3);
+  });
+});
+```
+
+For each brittleness issue:
+1. Explain what refactor would break this test
+2. Show how to rewrite the assertion to test behavior instead<button class="claude-prompt__copy" onclick="navigator.clipboard.writeText(this.parentElement.textContent.replace('Copy','').trim());this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',2000)">Copy</button></div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Does it flag the exact call count assertions as brittle?</li>
+            <li>Does it flag the call ordering assertion?</li>
+            <li>Does it suggest asserting on outcomes (order created, payment charged) rather than method calls?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">Mocking Strategies: When and How Much</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Your team is split on mocking. One camp wants to mock everything for speed. The other wants no mocks for realism. You need to find a defensible middle ground.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Ask Claude to argue both sides and then recommend a policy your team can follow.</p>
+        </div>
+        <div class="claude-prompt">My team is debating mocking strategies. Argue both positions, then recommend a practical policy:
+
+Position A: "Mock all external dependencies. Tests should be fast and deterministic. Use Testcontainers only for dedicated integration test suites."
+
+Position B: "Minimize mocking. Use real databases (via Testcontainers), real queues (in-memory), and only mock truly external services like payment gateways."
+
+For each position:
+1. Give the strongest version of the argument
+2. Identify the scenario where this position fails badly
+3. What team/architecture characteristics make this position more or less appropriate?
+
+Then propose a concrete mocking policy: what gets mocked, what does not, and how the team decides for new dependencies.<button class="claude-prompt__copy" onclick="navigator.clipboard.writeText(this.parentElement.textContent.replace('Copy','').trim());this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',2000)">Copy</button></div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Does it avoid declaring a winner and instead show when each approach fits?</li>
+            <li>Does the policy include clear decision criteria, not just "use your judgment"?</li>
+            <li>Does it address the maintenance cost of keeping mocks in sync with reality?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Integration Test vs Unit Test ROI Analysis</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You have limited engineering time and need to decide where to invest in testing for a new service. The service has a REST API, business logic, and three external integrations.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Have Claude analyze the ROI of different test types for a specific codebase structure.</p>
+        </div>
+        <div class="claude-prompt">I have a new microservice with this structure:
+
+src/
+  api/        # Express routes, request validation, response mapping
+  domain/     # Business rules, calculations, state machines
+  infra/      # Database queries, HTTP clients, message publishers
+  config/     # Environment config, feature flags
+
+We have time to write ~100 tests total. Help me allocate them:
+
+1. For each directory, recommend the ratio of unit vs integration tests and justify why
+2. Show one example test for each directory that gives the most confidence per minute
+3. Identify the 3 riskiest areas where a bug would cause a production incident
+4. What should I explicitly NOT test?
+
+Assume we have Testcontainers available and CI runs in under 10 minutes.<button class="claude-prompt__copy" onclick="navigator.clipboard.writeText(this.parentElement.textContent.replace('Copy','').trim());this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',2000)">Copy</button></div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to look for</p>
+          <ul>
+            <li>Does it allocate most tests to api/ and infra/ (integration) rather than domain/ (unit)?</li>
+            <li>Does it recommend against testing config/ extensively?</li>
+            <li>Are the example tests asserting on behavior, not implementation?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">PR Review</span>
+          <div>
+            <h3>PR #412: Add test infrastructure for notification service</h3>
+            <p>The team added testing for a notification service that sends emails, push notifications, and SMS. Review their approach.</p>
+          </div>
+        </div>
+
+        <div class="design-review__body">
+<pre><code>// notification.service.test.ts
+describe('NotificationService', () => {
+  let emailMock: jest.Mock;
+  let pushMock: jest.Mock;
+  let smsMock: jest.Mock;
+  let dbMock: jest.Mock;
+  let service: NotificationService;
+
+  beforeEach(() => {
+    emailMock = createMockEmailProvider();
+    pushMock = createMockPushProvider();
+    smsMock = createMockSmsProvider();
+    dbMock = createMockDatabase();
+    service = new NotificationService(emailMock, pushMock, smsMock, dbMock);
+  });
+
+  it('sends email notification', async () => {
+    await service.notify('user@test.com', 'Welcome!', { channel: 'email' });
+    expect(emailMock.send).toHaveBeenCalledTimes(1);
+    expect(emailMock.send).toHaveBeenCalledWith({
+      to: 'user@test.com',
+      subject: 'Welcome!',
+      template: 'default',
+      retryCount: 0
+    });
+    expect(dbMock.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'sent',
+        channel: 'email',
+        timestamp: expect.any(Date)
+      })
+    );
+  });
+
+  it('retries on failure', async () => {
+    emailMock.send
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ id: 'msg_1' });
+    await service.notify('user@test.com', 'Hello', { channel: 'email' });
+    expect(emailMock.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to SMS when push fails', async () => {
+    pushMock.send.mockRejectedValue(new Error('device not registered'));
+    await service.notify('user@test.com', 'Alert', {
+      channel: 'push',
+      fallback: 'sms',
+      phone: '+1234567890'
+    });
+    expect(smsMock.send).toHaveBeenCalledTimes(1);
+    expect(dbMock.save).toHaveBeenCalledTimes(2); // failed push + successful sms
+  });
+});
+
+// No integration tests exist. All providers are mocked.
+// No contract tests exist for email/push/SMS provider APIs.</code></pre>
+
+          <h4>Discussion Points</h4>
+          <ul>
+            <li>The retry test asserts exact call count. What happens if the team changes from 1 retry to 3?</li>
+            <li>The email test asserts on internal fields like <code>retryCount: 0</code> and <code>template: 'default'</code>. Are those behavioral contracts or implementation details?</li>
+            <li>The fallback test asserts <code>dbMock.save</code> was called twice. What if the team adds audit logging that also calls save?</li>
+            <li>There are no integration tests. What risks does this create for a notification service that depends entirely on external providers?</li>
+            <li>What would contract tests look like for the email provider API?</li>
+          </ul>
+        </div>
+
+        <div class="design-review__rubric">
+          <h4>Review Rubric</h4>
+          <ul>
+            <li><strong>Test boundary choice:</strong> Are tests testing the right abstraction level, or are they coupled to internals?</li>
+            <li><strong>Mock fidelity:</strong> Do the mocks accurately represent how the real providers behave, including error shapes?</li>
+            <li><strong>Missing coverage:</strong> What failure modes are completely untested (network timeouts, rate limiting, malformed responses)?</li>
+            <li><strong>Maintainability:</strong> Will these tests survive a refactor that changes internal retry logic or adds new notification channels?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li>The testing pyramid is a starting point, not a mandate. Shape your test suite to match your actual risk profile.</li>
+        <li>Measure confidence per minute invested, not coverage percentage. A well-placed integration test often beats ten unit tests with heavy mocking.</li>
+        <li>Contract tests are non-negotiable in microservice architectures. Without them, you are discovering integration failures in production.</li>
+        <li>Brittle tests assert on implementation details. Durable tests assert on observable behavior at meaningful boundaries.</li>
+        <li>Mocking is a trade-off, not a default. Mock at the narrowest boundary that gives you the speed you need, and verify your mocks match reality.</li>
+        <li>After every production incident, ask "what test would have caught this?" and write that test. This is more valuable than any coverage target.</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>"Unit Testing Principles, Practices, and Patterns"</strong> by Vladimir Khorikov -- The best treatment of what makes tests valuable vs. brittle</li>
+          <li><strong>"Testing Microservices"</strong> (Martin Fowler's blog) -- Practical guidance on testing distributed systems</li>
+          <li><strong>"Consumer-Driven Contracts"</strong> by Ian Robinson -- The original articulation of contract testing</li>
+          <li><strong>"Working Effectively with Unit Tests"</strong> by Jay Fields -- When to use different test strategies and what each type actually proves</li>
+          <li><strong>Pact documentation</strong> -- Hands-on contract testing tool and the patterns behind it</li>
+        </ul>
+      </div>
+
+      <nav class="module-nav">
+        <a href="../07-event-driven/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 7: Event-Driven Architecture</span>
+        </a>
+        <a href="../09-refactoring/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next</span>
+          <span class="module-nav__title">Module 9: Refactoring</span>
+        </a>
+      </nav>
+    </div>
+  </section>
+
+  <footer class="site-footer"><div class="container"><p>Software Design School — Built for tech leads who ship.</p></div></footer>
+  <script src="../../js/shared.js"></script>
+</body>
+</html>

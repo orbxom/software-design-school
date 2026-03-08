@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Module 5: Domain-Driven Design for Tech Leads | Software Design School</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/shared.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+  <nav class="site-nav"><div class="container"><a href="../../index.html" class="site-nav__logo">Software <span>Design</span> School</a><ul class="site-nav__links"><li><a href="../../index.html#modules">All Modules</a></li></ul></div></nav>
+
+  <!-- Section 1: Module Hero -->
+  <section class="module-hero">
+    <div class="container">
+      <span class="module-hero__number">Module 05</span>
+      <h1 class="module-hero__title">Domain-Driven Design for Tech Leads</h1>
+      <p class="module-hero__question">"How do I model complexity without drowning in abstraction?"</p>
+      <div class="module-hero__meta">
+        <span class="module-hero__meta-item">~90 min</span>
+        <span class="module-hero__meta-item">Prereq: Module 4</span>
+      </div>
+      <div class="module-hero__outcomes">
+        <h4>What You'll Be Able to Do</h4>
+        <ul>
+          <li>Draw bounded context boundaries that match your organization's real communication paths</li>
+          <li>Design aggregates that enforce consistency without creating performance bottlenecks</li>
+          <li>Detect and resolve language misalignments before they become bugs</li>
+          <li>Decide when DDD is worth the investment and when simpler modeling suffices</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: The Concept -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Core Ideas</h2>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Bounded Contexts</h3>
+        <div class="concept-card__body">
+          <p>A bounded context is a boundary within which a particular domain model is defined and applicable. The same word -- "order", "account", "product" -- can mean completely different things in different contexts. That is not a bug. It is the natural shape of a complex business.</p>
+          <p>The key insight: <strong>try to align bounded contexts with team boundaries.</strong> A context owned by two teams will drift. A context that spans three departments will have three competing definitions of every term. Conway's Law is not a suggestion -- it is a force of nature.</p>
+<pre><code>// In the Sales context, a "Product" is something you sell
+interface Product {
+  id: string;
+  name: string;
+  price: Money;
+  discountTier: DiscountTier;
+}
+
+// In the Warehouse context, a "Product" is something you ship
+interface Product {
+  sku: string;
+  weight: Kilograms;
+  dimensions: Dimensions;
+  storageZone: Zone;
+}</code></pre>
+          <p>These are not the same thing, and forcing them into one model creates a God Object that nobody owns.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Context Mapping</h3>
+        <div class="concept-card__body">
+          <p>Once you have bounded contexts, you need to define how they relate. Context mapping gives you a vocabulary for these relationships:</p>
+          <ul>
+            <li><strong>Shared Kernel</strong> -- Two teams co-own a small, shared model. Works when teams are small and co-located. Breaks when they are not.</li>
+            <li><strong>Customer-Supplier</strong> -- One team (upstream) provides a model that another team (downstream) consumes. The upstream team accommodates the downstream team's needs.</li>
+            <li><strong>Conformist</strong> -- The downstream team just uses the upstream model as-is, with no negotiation. Typical when consuming third-party APIs.</li>
+            <li><strong>Anti-Corruption Layer (ACL)</strong> -- The downstream team builds a translation layer to protect their model from the upstream model's quirks. The most defensive and often the safest option.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Aggregates and Consistency Boundaries</h3>
+        <div class="concept-card__body">
+          <p>An aggregate is a cluster of domain objects treated as a single unit for data changes. The aggregate root is the only entry point. External code cannot reach inside and modify a child entity directly.</p>
+          <p>The rule: <strong>one transaction, one aggregate.</strong> If you need to update two aggregates in one transaction, either your aggregate boundaries are wrong, or you need eventual consistency.</p>
+<pre><code>// Order is the aggregate root
+class Order {
+  private items: OrderItem[] = [];
+  private status: OrderStatus;
+
+  addItem(product: ProductRef, qty: number): void {
+    if (this.status !== 'draft') {
+      throw new Error('Cannot modify a submitted order');
+    }
+    // Business rule enforced at the aggregate boundary
+    if (this.items.length >= 50) {
+      throw new Error('Order cannot exceed 50 line items');
+    }
+    this.items.push(new OrderItem(product, qty));
+  }
+
+  submit(): void {
+    if (this.items.length === 0) {
+      throw new Error('Cannot submit an empty order');
+    }
+    this.status = 'submitted';
+    // Raise a domain event, don't call other aggregates
+    this.addEvent(new OrderSubmitted(this.id));
+  }
+}</code></pre>
+          <p>Notice the aggregate does not reach into Inventory or Payment. It raises an event. Other aggregates react to that event asynchronously. This is how you get scalable consistency.</p>
+        </div>
+      </div>
+
+      <div class="concept-card">
+        <h3 class="concept-card__title">Ubiquitous Language</h3>
+        <div class="concept-card__body">
+          <p>The ubiquitous language is the shared vocabulary between developers and domain experts within a bounded context. It is not a glossary document that nobody reads. It is the actual words used in code, conversations, and documentation.</p>
+          <p>Enforcement is practical, not bureaucratic:</p>
+          <ul>
+            <li>Variable names and method names use domain terms, not technical jargon</li>
+            <li>Code reviews flag terminology drift ("we call that a 'claim', not a 'request'")</li>
+            <li>When the domain expert says a word and the developer writes a different word, that is a bug waiting to happen</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="spectrum-bar">
+        <strong>When to invest in DDD</strong>
+        <div class="spectrum-bar__track">
+          <div class="spectrum-bar__marker" style="left: 65%"></div>
+        </div>
+        <div class="spectrum-bar__labels">
+          <span>Simple CRUD / Low complexity</span>
+          <span>Complex domain / Multiple teams</span>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <p class="callout__title">The Litmus Test</p>
+        <p>If your domain experts and developers use different words for the same concept, or the same word for different concepts, you have a modeling problem. DDD gives you tools to fix it. If everyone agrees and the domain is straightforward, a simpler approach (plain services, CRUD) is not a failure -- it is the right call.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: The Trade-offs -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>The Trade-offs</h2>
+
+      <table class="tradeoff-table">
+        <thead>
+          <tr>
+            <th>Decision</th>
+            <th>Benefit</th>
+            <th>Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Separate bounded contexts per team</td>
+            <td>Clear ownership, independent deployability, models that fit each team's mental model</td>
+            <td>Duplication of similar-looking types, integration complexity at boundaries</td>
+          </tr>
+          <tr>
+            <td>Small aggregates (single entity + value objects)</td>
+            <td>Lower contention, faster transactions, easier to reason about</td>
+            <td>Eventual consistency between aggregates requires event handling and compensation logic</td>
+          </tr>
+          <tr>
+            <td>Large aggregates (wide consistency boundary)</td>
+            <td>Strong transactional consistency, simpler to reason about invariants</td>
+            <td>Lock contention, slower writes, harder to scale horizontally</td>
+          </tr>
+          <tr>
+            <td>Anti-Corruption Layer</td>
+            <td>Protects your model from upstream changes, lets you evolve independently</td>
+            <td>More code to maintain, translation logic that can drift if not tested</td>
+          </tr>
+          <tr>
+            <td>Ubiquitous language enforcement</td>
+            <td>Fewer misunderstandings, code that reads like the business</td>
+            <td>Ongoing effort in code reviews, renaming costs when the business language evolves</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-danger">
+        <p class="callout__title">The Most Common DDD Mistake</p>
+        <p>Treating DDD as a code pattern library. Teams adopt Aggregates, Repositories, and Value Objects as folder structures, then put anemic CRUD logic inside them. DDD without actual domain modeling is just extra indirection. If your "aggregate" is a data bag with getters and setters, you have not done DDD -- you have added complexity for nothing.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Case Study -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Case Study: The "Policy" Problem</h2>
+
+      <div class="case-study">
+        <div class="case-study__scenario">
+          <h3>Scenario</h3>
+          <p>An insurance company has two teams: Underwriting and Claims. Both teams use the word "policy" constantly. But to Underwriting, a policy is a risk assessment document with coverage terms, premium calculations, and actuarial data. To Claims, a policy is a contract reference that determines what is covered and what the deductible is. They share a single <code>Policy</code> table with 47 columns.</p>
+          <p>Bugs keep appearing: the Claims team adds a field, which breaks Underwriting's queries. Underwriting changes the status enum, which breaks Claims processing. Every deploy requires both teams to coordinate. A "simple" field rename took three sprints because of cascading dependencies.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 1: Map the Actual Language</h4>
+          <p>The tech lead sat in on meetings with both teams and documented what "policy" actually meant in each context. Underwriting talked about "risk profiles," "coverage terms," and "binding." Claims talked about "claim eligibility," "coverage limits," and "adjudication." The shared word was hiding two completely different models.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 2: Draw Bounded Context Boundaries</h4>
+          <p>They split into two bounded contexts: <strong>Underwriting</strong> (owns risk assessment and policy creation) and <strong>Claims</strong> (owns claim lifecycle and adjudication). Each context got its own <code>Policy</code> model with only the fields it actually needed. Underwriting's policy had 22 fields. Claims' policy reference had 8.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Step 3: Define the Integration</h4>
+          <p>They chose a Customer-Supplier relationship: Underwriting (upstream) publishes a <code>PolicyIssued</code> event. Claims (downstream) consumes it and creates its own <code>PolicyReference</code> -- an Anti-Corruption Layer that translates only the fields Claims cares about. The Claims team no longer breaks when Underwriting adds actuarial fields.</p>
+        </div>
+
+        <div class="case-study__approach">
+          <h4 class="case-study__approach-title">Outcome</h4>
+          <p>Deploy coordination dropped from every release to only when the published event schema changed (roughly quarterly). Each team's test suite ran in isolation. The 47-column table was eventually decomposed, but the context split happened first -- data migration followed the model, not the other way around.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Claude Code Exercises -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Claude Code Exercises</h2>
+      <p>Open Claude Code and paste these prompts. Each exercise practices a different DDD skill that tech leads use in real design work.</p>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--build">Build</span>
+        <h3 class="exercise-block__title">Exercise 1: Map Bounded Contexts for an E-Commerce Platform</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You are designing an e-commerce platform with these capabilities: product catalog, inventory management, order processing, payment handling, shipping logistics, customer support, and marketing promotions.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Identify bounded contexts that reflect real team ownership, not just feature groupings. Define how each context relates to the others using context mapping patterns.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I'm designing an e-commerce platform with these capabilities: product catalog, inventory, order processing, payments, shipping, customer support, and promotions.
+
+Help me identify bounded contexts. For each context:
+1. Name it and describe what it owns
+2. List the key domain terms (and note where the same word means different things across contexts)
+3. Define the relationship to other contexts using DDD context mapping patterns (Shared Kernel, Customer-Supplier, Conformist, ACL)
+
+Constraint: Assume we have 4 teams of 5-8 engineers each. The contexts need to map to realistic team ownership. Show me a context map as ASCII art, then explain each relationship.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to Look For</p>
+          <ul>
+            <li>Does "Product" mean something different in Catalog vs. Inventory vs. Orders?</li>
+            <li>Are the context boundaries aligned with team boundaries?</li>
+            <li>Are the integration patterns appropriate for the power dynamics between teams?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--review">Review</span>
+        <h3 class="exercise-block__title">Exercise 2: Design Aggregate Boundaries for a Booking System</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>A hotel booking system must enforce: no double-booking of rooms, cancellation policies based on time-to-checkin, and group booking discounts when 5+ rooms are booked together.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Define aggregate boundaries that enforce these invariants without creating a single massive aggregate that locks the entire hotel for every booking.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I'm designing a hotel booking system with these invariants:
+- No double-booking of rooms for overlapping dates
+- Cancellation fee depends on time until check-in (free >7 days, 50% 3-7 days, 100% <3 days)
+- Group discount applies when 5+ rooms are booked in a single reservation
+
+Design the aggregate boundaries. For each aggregate:
+1. Show the aggregate root and its child entities/value objects (TypeScript or Java)
+2. Show which invariants it enforces
+3. Explain what happens at the boundary -- what requires eventual consistency vs. strong consistency
+
+Then critique your own design: where are the contention hotspots? What happens under high concurrent booking load? Propose an alternative if the first design has scaling problems.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to Look For</p>
+          <ul>
+            <li>Is the "no double-booking" invariant enforced within one aggregate, or does it require cross-aggregate coordination?</li>
+            <li>Does the group discount create a transaction boundary that is too wide?</li>
+            <li>Is the design honest about eventual consistency trade-offs?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--refactor">Refactor</span>
+        <h3 class="exercise-block__title">Exercise 3: Identify and Fix Language Misalignment</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>You have inherited a codebase where domain terms have drifted from the business language. The code is functional but increasingly hard for new team members and domain experts to follow.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Analyze a code snippet for language misalignment and propose a refactoring plan that restores ubiquitous language.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>Here is a service from a healthcare scheduling system. The business domain uses terms like "appointment", "provider" (doctor), "patient", "referral", and "visit". Analyze this code for ubiquitous language violations and propose fixes:
+
+```typescript
+class BookingManager {
+  async createSlot(userId: string, doctorId: string, time: Date) {
+    const user = await this.userRepo.find(userId);
+    const doc = await this.staffRepo.find(doctorId);
+    const existing = await this.slotRepo.findByDocAndTime(doctorId, time);
+    if (existing) throw new Error('Time taken');
+
+    const slot = new Slot({
+      owner: userId,
+      handler: doctorId,
+      startTime: time,
+      duration: 30,
+      type: user.hasReferralCode ? 'referred' : 'walkin',
+      status: 'open'
+    });
+    return this.slotRepo.save(slot);
+  }
+}
+```
+
+For each violation:
+1. Identify the code term vs. the domain term
+2. Explain why the mismatch matters (not just aesthetics -- what bugs or confusion does it cause?)
+3. Show the refactored version
+
+Then create a "language alignment checklist" that a team could use in code reviews to catch these issues early.</div>
+        <div class="exercise-block__look-for">
+          <p class="exercise-block__label">What to Look For</p>
+          <ul>
+            <li>Does "Slot" vs "Appointment" matter? (Yes -- new developers will search for "appointment" and find nothing)</li>
+            <li>Does "userId" vs "patientId" cause confusion when there are also admin users?</li>
+            <li>Is the refactoring plan incremental, or does it require a big-bang rename?</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="exercise-block">
+        <span class="exercise-block__type exercise-block__type--debate">Debate</span>
+        <h3 class="exercise-block__title">Exercise 4: Where to Draw the Context Boundary</h3>
+        <div class="exercise-block__context">
+          <p class="exercise-block__label">Context</p>
+          <p>Your company runs a SaaS project management tool. The product has: task management, time tracking, invoicing, and team reporting. Currently it is one monolith with one shared data model.</p>
+        </div>
+        <div class="exercise-block__challenge">
+          <p class="exercise-block__label">Challenge</p>
+          <p>Debate two plausible ways to split this into bounded contexts and argue for the one that best fits the organizational constraints.</p>
+        </div>
+        <div class="claude-prompt">
+          <button class="claude-prompt__copy">Copy</button>I have a SaaS project management tool (monolith) with: task management, time tracking, invoicing, and team reporting. We have 12 engineers across 2 teams. One team owns "project execution" features, the other owns "business operations" features.
+
+Present two different ways to split this into bounded contexts:
+
+Option A: Split by feature area (Tasks, Time, Invoicing, Reporting)
+Option B: Split by team ownership (Project Execution, Business Operations)
+
+For each option:
+1. Draw the context boundaries and show where "Project" and "Task" live
+2. Identify the integration points and what patterns you would use
+3. List the risks: what breaks, what gets duplicated, what becomes harder
+
+Then argue for one option. Consider: team cognitive load, deployment independence, data ownership, and the fact that Reporting needs data from every other context. What is the least-wrong answer?</div>
+        <div class="exercise-block__discussion">
+          <p class="exercise-block__label">Discussion Points</p>
+          <ul>
+            <li>Does the "right" split depend more on the domain or the org chart?</li>
+            <li>How does the Reporting context change the calculus? Is it a consumer of all other contexts?</li>
+            <li>What happens when the team structure changes in 6 months?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Design Review -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Design Review</h2>
+
+      <div class="design-review">
+        <div class="design-review__header">
+          <span class="design-review__badge">PR Review</span>
+          <div>
+            <h3>PR #412: Extract Billing Bounded Context from Monolith</h3>
+            <p>A team is pulling billing logic out of a monolithic order management system into its own bounded context. Review their approach.</p>
+          </div>
+        </div>
+
+        <p>The PR introduces a new <code>billing</code> service with its own <code>Invoice</code> aggregate. The order service now publishes <code>OrderCompleted</code> events that the billing service consumes to generate invoices. However:</p>
+
+        <ul>
+          <li>The <code>Invoice</code> aggregate contains a full copy of <code>OrderLineItem</code> entities, including product descriptions and SKUs</li>
+          <li>The billing service directly queries the order database to "enrich" invoice data during generation</li>
+          <li>The <code>OrderCompleted</code> event payload includes 38 fields, most of which billing does not use</li>
+          <li>The billing service uses the same <code>Customer</code> class imported from a shared library</li>
+        </ul>
+
+        <p>The team says: "We extracted billing into its own service, so we have bounded contexts now."</p>
+
+        <div class="design-review__rubric">
+          <h4>Review Checklist</h4>
+          <ul>
+            <li>Is this actually a bounded context, or just a service that still shares a model?</li>
+            <li>Does the direct database query violate context boundaries? What should replace it?</li>
+            <li>Should the event carry 38 fields, or should billing request what it needs?</li>
+            <li>What is the risk of the shared <code>Customer</code> library? How would you decouple it?</li>
+            <li>What would a proper Anti-Corruption Layer look like here?</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 7: Key Takeaways -->
+  <section class="section">
+    <div class="container content-narrow">
+      <h2>Key Takeaways</h2>
+
+      <ul class="takeaway-list">
+        <li>Bounded contexts are not microservices. A context is a linguistic and model boundary. It can be a module in a monolith, a service, or a namespace -- the deployment unit is a separate decision.</li>
+        <li>Align context boundaries with team boundaries. Fighting Conway's Law is a losing strategy. Design your model to match how your organization actually communicates.</li>
+        <li>Keep aggregates small. One aggregate, one transaction. Use domain events and eventual consistency for cross-aggregate coordination.</li>
+        <li>The ubiquitous language is enforced in code, not in wiki pages. If the code says "slot" and the business says "appointment," the code is wrong.</li>
+        <li>DDD is a tool for complex domains. If your domain is simple CRUD with no competing models or team conflicts, a lighter approach is the right call. Do not cargo-cult aggregates and repositories.</li>
+        <li>Anti-Corruption Layers are your best friend at integration boundaries. They cost code to maintain but save you from cascading model pollution.</li>
+      </ul>
+
+      <div class="further-reading">
+        <h4>Further Reading</h4>
+        <ul>
+          <li><strong>Domain-Driven Design</strong> by Eric Evans -- The original text. Dense but foundational. Focus on Part II (Building Blocks) and Part IV (Strategic Design).</li>
+          <li><strong>Implementing Domain-Driven Design</strong> by Vaughn Vernon -- The practical companion. Better code examples and more prescriptive guidance on aggregates.</li>
+          <li><strong>Domain-Driven Design Distilled</strong> by Vaughn Vernon -- The short version. Read this if you want the key ideas in 150 pages.</li>
+          <li><strong>Team Topologies</strong> by Skelton and Pais -- Not a DDD book, but essential for understanding why context boundaries must align with team boundaries.</li>
+        </ul>
+      </div>
+
+      <nav class="module-nav">
+        <a href="../04-api-design/index.html" class="module-nav__link">
+          <span class="module-nav__label">Previous</span>
+          <span class="module-nav__title">Module 4: API Design for Long-Lived Systems</span>
+        </a>
+        <a href="../06-data-modeling/index.html" class="module-nav__link module-nav__link--next">
+          <span class="module-nav__label">Next</span>
+          <span class="module-nav__title">Module 6: Data Modeling and Storage Decisions</span>
+        </a>
+      </nav>
+    </div>
+  </section>
+
+  <footer class="site-footer"><div class="container"><p>Software Design School -- Built for tech leads who ship.</p></div></footer>
+  <script src="../../js/shared.js"></script>
+</body>
+</html>
